@@ -46,17 +46,19 @@ describe("system prompt workstation block", () => {
 		expect(await render()).not.toContain("Model:");
 	});
 
-	// Regression (#4141): Bun on macOS 15+ makes `os.version()` return "unknown"; the block must identify the
-	// host from platform + release instead.
+	// Bun on macOS 15+ may report os.version() as "unknown"; the prompt must still identify the OS and kernel.
 	it(`identifies the host even when os.version() returns "unknown"`, async () => {
+		const platform = process.platform;
+		Object.defineProperty(process, "platform", { value: "darwin" });
 		spyOn(os, "version").mockReturnValue("unknown");
-		spyOn(os, "platform").mockReturnValue("darwin");
+		spyOn(os, "type").mockReturnValue("Darwin");
 		spyOn(os, "release").mockReturnValue("25.5.0");
 		try {
 			const rendered = await render();
-			expect(rendered).toContain("OS: darwin 25.5.0");
+			expect(rendered).toContain("OS: Darwin 25.5.0 ·");
 			expect(rendered).not.toContain("unknown");
 		} finally {
+			Object.defineProperty(process, "platform", { value: platform });
 			vi.restoreAllMocks();
 		}
 	});
