@@ -14,6 +14,8 @@
  *    runtime for internal callers.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import * as os from "node:os";
+import * as path from "node:path";
 import { Agent, type AgentTool, validateAgentToolArguments } from "@oh-my-pi/pi-agent-core";
 import { createMockModel } from "@oh-my-pi/pi-ai/providers/mock";
 import { toolWireSchema } from "@oh-my-pi/pi-ai/utils/schema";
@@ -31,6 +33,8 @@ import type { AgentDefinition } from "@oh-my-pi/pi-coding-agent/task/types";
 import type { ToolSession } from "@oh-my-pi/pi-coding-agent/tools";
 import { isRecord } from "@oh-my-pi/pi-utils";
 
+const MISSING_AGENT_DIR = path.join(os.tmpdir(), `omp-task-batch-${process.pid}`);
+
 const taskAgent: AgentDefinition = {
 	name: "task",
 	description: "General-purpose task agent",
@@ -44,11 +48,14 @@ interface SessionOptions {
 	planMode?: boolean;
 }
 
-function createSession(settings: Record<string, unknown> = {}, options: SessionOptions = {}): ToolSession {
+function createSession(overrides: Record<string, unknown> = {}, options: SessionOptions = {}): ToolSession {
+	const settings = Settings.isolated(overrides);
+	// Bundled description contracts must not read the operator's profile override.
+	Object.defineProperty(settings, "getAgentDir", { value: () => MISSING_AGENT_DIR });
 	return {
 		cwd: "/tmp",
 		hasUI: false,
-		settings: Settings.isolated(settings),
+		settings,
 		getSessionFile: () => null,
 		getSessionSpawns: () => "*",
 		getAgentId: () => options.agentId ?? null,

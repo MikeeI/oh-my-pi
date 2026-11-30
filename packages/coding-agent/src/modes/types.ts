@@ -460,6 +460,11 @@ export interface AgentHubOpenOptions {
 	transcript?: string;
 }
 
+export interface NewVersionNotificationOptions {
+	sourceLabel?: string;
+	actionText?: string;
+}
+
 export interface InteractiveModeContext {
 	// UI access
 	/**
@@ -764,6 +769,7 @@ export interface InteractiveModeContext {
 	/** The extension editor dialog in the composer's place, if open. */
 	hookEditor: OverlayHandle | undefined;
 	fileSlashCommands: Set<string>;
+	routineSlashCommands: Set<string>;
 	skillCommands: Map<string, Skill>;
 	oauthManualInput: OAuthManualInputManager;
 	todoPhases: TodoPhase[];
@@ -860,7 +866,7 @@ export interface InteractiveModeContext {
 	showWarning(message: string, options?: { hideWithToolActivity?: boolean }): void;
 	/** The provider's `active-notice` line when the viewed session moves onto a new model of that provider. */
 	showActiveModelNotice(): void;
-	showNewVersionNotification(newVersion: string): void;
+	showNewVersionNotification(newVersion: string, options?: NewVersionNotificationOptions): void;
 	clearEditor(): void;
 	updatePendingMessagesDisplay(): void;
 	queueCompactionMessage(
@@ -1047,7 +1053,7 @@ export interface InteractiveModeContext {
 	/** `/wt`: fork the checkout into a new worktree (keeping changes unless `keepChanges` is false) and move there. */
 	handleWorktreeCommand(branch?: string, options?: { keepChanges?: boolean }): Promise<void>;
 	withBtwSessionMove(operation: () => Promise<boolean>): Promise<boolean>;
-	handleRenameCommand(title: string): Promise<void>;
+	handleRenameCommand(title: string, generated?: boolean): Promise<void>;
 	handleMemoryCommand(text: string): Promise<void>;
 	handleSTTToggle(): Promise<void>;
 	/** Space-bar push-to-talk into `target`: a recognized hold starts dictation and its release stops

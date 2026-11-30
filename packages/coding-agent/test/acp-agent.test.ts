@@ -168,6 +168,8 @@ class FakeAgentSession {
 	model: Model | undefined;
 	thinkingLevel: ConfiguredThinkingLevel | undefined;
 	customCommands: unknown[] = [];
+	slashCommands: Array<{ name: string }> = [];
+	routines: Array<{ name: string }> = [];
 	extensionRunner: ExtensionRunner | undefined = undefined;
 	isStreaming = false;
 	queuedMessageCount = 0;
@@ -185,6 +187,7 @@ class FakeAgentSession {
 	skillsSettings = { enableSkillCommands: true };
 	skills: Array<{ name: string; description: string; filePath: string; baseDir: string; source: string }> = [];
 	buildUserSkillPrompt = buildSkillPromptMessage;
+	async refreshSkills(): Promise<void> {}
 	planModeState: PlanModeState | undefined;
 	planProposalHandler: PlanProposalHandler | undefined;
 	planReferencePath: string | undefined;
@@ -237,6 +240,23 @@ class FakeAgentSession {
 		this.emit(...events);
 		this.sessionManager.appendMessage(message as StoredMessage);
 		this.emit({ type: "agent_end", messages: [message] });
+	}
+
+	setSlashCommands(commands: Array<{ name: string }>): void {
+		this.slashCommands = [...commands];
+	}
+
+	setRoutines(routines: Array<{ name: string }>): void {
+		this.routines = [...routines];
+	}
+
+	setCommandCatalog(commands: Array<{ name: string }>, routines: Array<{ name: string }>): void {
+		this.setSlashCommands(commands);
+		this.setRoutines(routines);
+	}
+
+	hasRegisteredCommand(name: string): boolean {
+		return [...this.slashCommands, ...this.routines].some(command => command.name === name);
 	}
 
 	subscribe(listener: (event: AgentSessionEvent) => void): () => void {
@@ -413,7 +433,6 @@ class FakeAgentSession {
 		this.forcedToolChoice = toolName;
 	}
 	setUsageFallbackConfirmer(_confirmer: ((confirmation: UsageFallbackConfirmation) => Promise<boolean>) | undefined) {}
-	setSlashCommands(_commands: unknown[]): void {}
 	setActiveToolsByName(_toolNames: string[]): void {}
 	setMcpServerInstructionsSource(_source: unknown): void {}
 	async refreshSkillsAndCommands(): Promise<void> {}
@@ -1883,6 +1902,69 @@ describe("ACP agent", () => {
 		expect(names.filter(name => hidden.includes(name))).toEqual([]);
 	});
 
+	it("keeps ACP command state atomic when plugin reload validation fails", async () => {
+		const harness = await createHarness();
+		vi.useFakeTimers();
+		const created = await harness.agent.newSession({ cwd: harness.cwdA, mcpServers: [] });
+		const session = harness.findSession(created.sessionId)!;
+		const bootstrapCommitted = Promise.withResolvers<void>();
+		const setRoutines = session.setRoutines.bind(session);
+		session.setRoutines = routines => {
+			setRoutines(routines);
+			bootstrapCommitted.resolve();
+		};
+		try {
+			vi.advanceTimersByTime(ACP_BOOTSTRAP_RACE_GUARD_MS);
+			vi.useRealTimers();
+			await bootstrapCommitted.promise;
+		} finally {
+			vi.useRealTimers();
+			session.setRoutines = setRoutines;
+		}
+		const projectConfig = path.join(harness.cwdA, ".omp");
+		const commandsDir = path.join(projectConfig, "commands");
+		const routinesDir = path.join(session.settings.getAgentDir(), "routines");
+		await fs.promises.mkdir(commandsDir, { recursive: true });
+		await fs.promises.mkdir(routinesDir, { recursive: true });
+		await fs.promises.writeFile(
+			path.join(commandsDir, "stable.md"),
+			"---\ndescription: Stable command\n---\nStable $ARGUMENTS\n",
+		);
+		await fs.promises.writeFile(
+			path.join(routinesDir, "old-routine.yaml"),
+			"description: Old routine\nsteps:\n  - message: Old routine remains available\n",
+		);
+
+		await promptText(harness, created.sessionId, "/reload-plugins");
+		expect(advertisedCommands(harness, created.sessionId).map(command => command.name)).toContain("stable");
+		expect(session.hasRegisteredCommand("stable")).toBe(true);
+		expect(session.hasRegisteredCommand("old-routine")).toBe(true);
+
+		await fs.promises.writeFile(
+			path.join(routinesDir, "stable.yaml"),
+			"description: Rejected conflict\nsteps:\n  - message: Must not replace state\n",
+		);
+		const updateCount = harness.updates.filter(
+			update =>
+				update.sessionId === created.sessionId && update.update.sessionUpdate === "available_commands_update",
+		).length;
+
+		await expect(promptText(harness, created.sessionId, "/reload-plugins")).rejects.toThrow(
+			"Routine /stable conflicts with existing slash command /stable",
+		);
+		harness.abortController.abort();
+
+		expect(session.hasRegisteredCommand("stable")).toBe(true);
+		expect(session.hasRegisteredCommand("old-routine")).toBe(true);
+		expect(session.routines.some(routine => routine.name === "stable")).toBe(false);
+		expect(
+			harness.updates.filter(
+				update =>
+					update.sessionId === created.sessionId && update.update.sessionUpdate === "available_commands_update",
+			),
+		).toHaveLength(updateCount);
+	});
+
 	it("includes extension-registered commands in available_commands_update and excludes ACP-builtin collisions", async () => {
 		const { harness, sessionId, session } = await openSession();
 		// Extension command colliding with a custom TS command; extension wins (dispatch order).
@@ -2163,10 +2245,10 @@ describe("ACP agent", () => {
 
 			inferences[1]!.title.resolve("Rename cancellation isolation");
 			expect((await secondPrompt).stopReason).toBe("end_turn");
-			expect(session.sessionManager.getSessionName()).toBe("Rename cancellation isolation");
+			expect(session.sessionManager.getSessionName()).toBe("AUTO: Rename cancellation isolation");
 			expect(updatesOf(harness, "session_info_update", sessionId, before)).toContainEqual({
 				sessionUpdate: "session_info_update",
-				title: "Rename cancellation isolation",
+				title: "AUTO: Rename cancellation isolation",
 				updatedAt: expect.any(String),
 			});
 		} finally {

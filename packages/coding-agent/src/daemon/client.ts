@@ -22,6 +22,7 @@ import {
 	toError,
 	withTimeout,
 } from "@oh-my-pi/pi-utils";
+import { APP_DISPLAY_NAME } from "../app-version";
 import { resolveCliEntryCmd, resolveWorkerSpawnCmd, workerEnvFromParent } from "../subprocess/worker-client";
 import { daemonBuildId } from "./build";
 import { claimDaemonLaunch, liveHandover } from "./launch";
@@ -246,7 +247,7 @@ function unreachableError(lastError: Error | undefined): Error {
 	return new Error(
 		`The omp daemon did not answer at ${daemonAddress()} within ${START_TIMEOUT_MS / 1000}s: ` +
 			`${lastError?.message ?? "endpoint unavailable"}. Runtime dir: ${daemonDir()}. ` +
-			"Run `omp --smoke-test` to verify daemon startup, or `omp ps` to inspect it.",
+			`Run \`${APP_DISPLAY_NAME} --smoke-test\` to verify daemon startup, or \`${APP_DISPLAY_NAME} ps\` to inspect it.`,
 	);
 }
 

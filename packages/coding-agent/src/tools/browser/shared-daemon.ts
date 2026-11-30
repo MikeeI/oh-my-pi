@@ -16,6 +16,7 @@ import {
 	sanitizeText,
 	withTimeout,
 } from "@oh-my-pi/pi-utils";
+import { APP_DISPLAY_NAME } from "../../app-version";
 import { daemonClient } from "../../daemon/client";
 import type { UnitPolicy, UnitSnapshot } from "../../daemon/daemon-types";
 import { canonicalProjectDir } from "../../daemon/paths";
@@ -168,7 +169,7 @@ export async function ensureSharedBrowser(opts: {
 		// Without the claim the profile cannot be prepared (an unprepared start restores the stale session).
 		if (!claim) {
 			throw new ToolError(
-				`Shared browser daemon unavailable: ${reason ? `${reason}, and ` : ""}another omp process held the shared browser profile while starting Chrome. \`omp ps\` lists the ${name} unit.`,
+				`Shared browser daemon unavailable: ${reason ? `${reason}, and ` : ""}another omp process held the shared browser profile while starting Chrome. \`${APP_DISPLAY_NAME} ps\` lists the ${name} unit.`,
 			);
 		}
 		await seedOwnedProfilePreferences(userDataDir);
@@ -185,7 +186,7 @@ export async function ensureSharedBrowser(opts: {
 			);
 		}
 		throw new ToolError(
-			`Shared browser daemon unavailable: ${reason ? `${reason}; its replacement failed: ` : ""}${started.reason}. \`omp ps\` lists the ${name} unit.`,
+			`Shared browser daemon unavailable: ${reason ? `${reason}; its replacement failed: ` : ""}${started.reason}. \`${APP_DISPLAY_NAME} ps\` lists the ${name} unit.`,
 		);
 	} finally {
 		claim?.release();

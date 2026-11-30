@@ -395,6 +395,7 @@ describe("ovnfs checkout recovery", () => {
 		const succeeded = taskResult(agentId, "task", { output: "done", durationMs: 1, requests: 0 });
 		vi.spyOn(executorModule, "runSubprocess").mockResolvedValue(succeeded);
 		const result = await isolationRunner.runIsolatedSubprocess({
+			agentDir: artifactsDir,
 			baseOptions: executorOptions(agentId, { cwd: repo, keepAlive: false }),
 			context: { repoRoot: repo },
 			openWorkspace: ovnfsWorkspace(COMMAND),

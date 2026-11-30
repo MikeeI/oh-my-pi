@@ -41,7 +41,7 @@ import {
 	settleWithJobFrame,
 	toolRenderName,
 } from "../../session/transcript/tool-execution";
-import { textContent } from "../../session/transcript/transcript-entry";
+import { userDisplayText } from "../../session/transcript/transcript-entry";
 import {
 	assistantHasVisibleContent,
 	assistantUsageIsBilled,
@@ -1603,7 +1603,8 @@ export class EventController {
 				this.#turnStartedAt = event.message.timestamp;
 				this.#turnUsage.reset();
 			}
-			const userText = textContent(event.message.content);
+			// Matches the submitted draft, so a typed file-command keeps its optimistic row.
+			const userText = userDisplayText(event.message);
 			const imageBlocks =
 				typeof event.message.content === "string"
 					? []
@@ -1623,7 +1624,10 @@ export class EventController {
 			const matchedLocalSubmission = this.ctx.locallySubmittedUserSignatures.delete(signature);
 			const replacesOptimistic =
 				this.ctx.optimisticUserMessageSignature !== undefined && !wasOptimistic && !matchedLocalSubmission;
-			if (wasOptimistic) {
+			if (wasOptimistic && event.message.commandInvocation) {
+				// The optimistic row drew the bare draft; the canonical message carries the command provenance.
+				this.ctx.replaceOptimisticUserMessage(event.message);
+			} else if (wasOptimistic) {
 				this.ctx.clearOptimisticUserMessage();
 			} else if (replacesOptimistic) {
 				this.ctx.replaceOptimisticUserMessage(event.message);

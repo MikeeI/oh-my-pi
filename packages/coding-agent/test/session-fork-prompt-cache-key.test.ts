@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import * as fs from "node:fs/promises";
+import * as path from "node:path";
 import { ThinkingLevel } from "@oh-my-pi/pi-agent-core";
 import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
 import { parseArgs } from "@oh-my-pi/pi-coding-agent/cli/args";
@@ -11,7 +12,7 @@ import type { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-sessi
 import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
 import { CURRENT_SESSION_VERSION } from "@oh-my-pi/pi-coding-agent/session/session-entries";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
-import { TempDir } from "@oh-my-pi/pi-utils";
+import { getAgentDir, setAgentDir, TempDir } from "@oh-my-pi/pi-utils";
 
 const OPENAI_TEST_MODEL = getBundledModel("openai", "gpt-4o-mini");
 const PARENT_ID = "parent-cache-session";
@@ -36,6 +37,28 @@ async function forkFixture(tempDir: TempDir) {
 	return { cwd, manager };
 }
 
+async function buildMainOptions(
+	tempDir: TempDir,
+	fork: { cwd: string; manager: SessionManager },
+	extraArgs: string[] = [],
+): Promise<CreateAgentSessionOptions> {
+	const authStorage = await AuthStorage.create(tempDir.join("main-auth.db"));
+	const originalAgentDir = getAgentDir();
+	setAgentDir(tempDir.join("isolated-agent"));
+	try {
+		return await buildSessionOptions(
+			parseArgs(["--cwd", fork.cwd, ...extraArgs]),
+			[],
+			fork.manager,
+			new ModelRegistry(authStorage, tempDir.join("models.yml")),
+			Settings.isolated({ "marketplace.autoUpdate": "off" }),
+		);
+	} finally {
+		setAgentDir(originalAgentDir);
+		authStorage.close();
+	}
+}
+
 async function withSession(
 	tempDir: TempDir,
 	options: CreateAgentSessionOptions,
@@ -56,7 +79,7 @@ async function withSession(
 			settings: Settings.isolated({ "async.enabled": false, "marketplace.autoUpdate": "off" }),
 			disableExtensionDiscovery: true,
 			skills: [],
-			contextFiles: [],
+			...(options.userAgentsFile === undefined ? { contextFiles: [] } : {}),
 			promptTemplates: [],
 			slashCommands: [],
 			workspaceTree: { rootPath: cwd, rendered: "", truncated: false, totalLines: 0, agentsMdFiles: [] },
@@ -106,6 +129,8 @@ describe("provider prompt-cache key session affinity", () => {
 		["model", { model: OPENAI_TEST_MODEL }],
 		["thinking", { thinkingLevel: ThinkingLevel.High }],
 		["system", { customSystemPrompt: "Use a different provider prompt." }],
+		["template", { systemPromptTemplate: "Use {{ cwd }} in a different provider template." }],
+		["instructions disabled", { noContextFiles: true }],
 		["tools", { toolNames: ["read"] }],
 	])("does not auto-inherit parent prompt-cache affinity when fork startup changes %s", async (_name, extra) => {
 		using tempDir = TempDir.createSync("omp-prompt-cache-fork-");
@@ -113,6 +138,21 @@ describe("provider prompt-cache key session affinity", () => {
 		await withSession(tempDir, { ...extra, cwd, sessionManager: manager }, session => {
 			expect(session.agent.promptCacheKey).toBeUndefined();
 		});
+	});
+
+	it("keeps explicit SDK cache affinity even when a template changes", async () => {
+		using tempDir = TempDir.createSync("@omp-prompt-cache-template-explicit-");
+		const { cwd, manager } = await forkFixture(tempDir);
+		await withSession(
+			tempDir,
+			{
+				cwd,
+				sessionManager: manager,
+				systemPromptTemplate: "Different {{ cwd }}",
+				providerPromptCacheKey: "pinned",
+			},
+			session => expect(session.agent.promptCacheKey).toBe("pinned"),
+		);
 	});
 
 	it("does not pre-pin parent prompt-cache affinity when a scoped model selects the startup route", async () => {
@@ -133,5 +173,79 @@ describe("provider prompt-cache key session affinity", () => {
 		} finally {
 			authStorage.close();
 		}
+	});
+	it("does not pre-pin parent prompt-cache affinity for a CLI AGENTS override", async () => {
+		using tempDir = TempDir.createSync("@omp-prompt-cache-agents-cli-");
+		const { cwd, manager } = await forkFixture(tempDir);
+		const authStorage = await AuthStorage.create(tempDir.join("agents-cli-auth.db"));
+		const agentsFile = tempDir.join("strict.md");
+		await Bun.write(agentsFile, "Use strict test instructions.");
+		try {
+			const options = await buildSessionOptions(
+				parseArgs(["--cwd", cwd, "--agents-file", agentsFile]),
+				[],
+				manager,
+				new ModelRegistry(authStorage, tempDir.join("models.yml")),
+				Settings.isolated({ "marketplace.autoUpdate": "off" }),
+			);
+
+			expect(options.userAgentsFile).toBe(agentsFile);
+			expect(options.providerPromptCacheKey).toBeUndefined();
+		} finally {
+			authStorage.close();
+		}
+	});
+
+	it("does not pre-pin fork cache affinity for discovered project prompt shapes", async () => {
+		const cases = [
+			{ name: "template", fileName: "SYSTEM.template.md", option: "systemPromptTemplate" },
+			{ name: "append", fileName: "APPEND_SYSTEM.md", option: "systemPrompt" },
+		] as const;
+
+		for (const entry of cases) {
+			using tempDir = TempDir.createSync(`@omp-prompt-cache-discovered-${entry.name}-`);
+			const fork = await forkFixture(tempDir);
+			const promptPath = path.join(fork.cwd, ".omp", entry.fileName);
+			await fs.mkdir(path.dirname(promptPath), { recursive: true });
+			await Bun.write(promptPath, `${entry.name} prompt`);
+
+			const options = await buildMainOptions(tempDir, fork);
+
+			expect(options[entry.option], entry.name).toBeDefined();
+			expect(options.providerPromptCacheKey, entry.name).toBeUndefined();
+		}
+	});
+
+	it("retains fork cache affinity when Main has no effective prompt override", async () => {
+		using tempDir = TempDir.createSync("@omp-prompt-cache-main-inherited-");
+		const options = await buildMainOptions(tempDir, await forkFixture(tempDir));
+
+		expect(options.systemPrompt).toBeUndefined();
+		expect(options.systemPromptTemplate).toBeUndefined();
+		expect(options.providerPromptCacheKey).toBe(PARENT_ID);
+		expect(options.providerPromptCacheKeySource).toBe("fork");
+	});
+
+	it("keeps explicit Main cache affinity when a discovered template changes prompt shape", async () => {
+		using tempDir = TempDir.createSync("@omp-prompt-cache-main-explicit-");
+		const fork = await forkFixture(tempDir);
+		const templatePath = path.join(fork.cwd, ".omp", "SYSTEM.template.md");
+		await fs.mkdir(path.dirname(templatePath), { recursive: true });
+		await Bun.write(templatePath, "Discovered {{cwd}} template");
+
+		const options = await buildMainOptions(tempDir, fork, ["--prompt-cache-key", "caller-pinned-cache"]);
+
+		expect(options.systemPromptTemplate).toBe(templatePath);
+		expect(options.providerPromptCacheKey).toBe("caller-pinned-cache");
+		expect(options.providerPromptCacheKeySource).toBe("explicit");
+	});
+	it("does not inherit parent prompt-cache affinity for a direct SDK AGENTS override", async () => {
+		using tempDir = TempDir.createSync("@omp-prompt-cache-agents-sdk-");
+		const { cwd, manager } = await forkFixture(tempDir);
+		const agentsFile = tempDir.join("strict.md");
+		await Bun.write(agentsFile, "Use strict test instructions.");
+		await withSession(tempDir, { cwd, sessionManager: manager, userAgentsFile: agentsFile }, session => {
+			expect(session.agent.promptCacheKey).toBeUndefined();
+		});
 	});
 });
