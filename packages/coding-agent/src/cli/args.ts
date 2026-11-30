@@ -2,8 +2,9 @@
  * CLI argument parsing and validation
  */
 import * as path from "node:path";
-import { $env, APP_NAME } from "@oh-my-pi/pi-utils";
+import { $env } from "@oh-my-pi/pi-utils";
 import chalk from "@oh-my-pi/pi-utils/chalk";
+import { APP_DISPLAY_NAME as APP_NAME } from "../app-version";
 import type { MotionMode } from "../config/motion-presets";
 import type { ServiceTierOpenAISettingValue } from "../config/service-tier";
 import type { StructuredSubagentSchemaMode } from "../task/task-details";
@@ -159,6 +160,8 @@ const REQUIRED_VALUE_ERRORS: Readonly<Record<string, string>> = {
 	"--preset": "--preset requires a preset name.",
 	"--output-schema": "--output-schema requires a JSON Schema or a file path.",
 	"--output-schema-mode": "--output-schema-mode requires a value (strict or permissive).",
+	"--agents-file": "--agents-file requires a value",
+	"--system-template": "--system-template requires a value",
 };
 
 const WINDOWS_PATH_VALUE_FLAGS: Readonly<Record<string, true>> = {
@@ -303,8 +306,11 @@ export function parseArgs(inputArgs: string[], extensionFlags?: Map<string, { ty
 	if (result.noTools && (extensionCount > 0 || trustedFlagCount > 0)) {
 		throw new CliUsageError("--no-tools cannot be combined with --extension, -e, --hook, or --trusted-extension");
 	}
-	if (result.systemPrompt !== undefined && result.systemPromptTemplate !== undefined) {
-		throw new CliUsageError("--system-prompt and --system-prompt-template cannot be combined");
+	if (result.systemPrompt !== undefined && result.systemTemplate !== undefined) {
+		throw new CliUsageError("--system-prompt cannot be combined with --system-template");
+	}
+	if (result.noContextFiles && result.agentsFile !== undefined) {
+		throw new CliUsageError("--no-context-files cannot be combined with --agents-file");
 	}
 	return result;
 }

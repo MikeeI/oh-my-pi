@@ -2051,7 +2051,7 @@ export class CommandController {
 		}
 	}
 
-	async handleRenameCommand(title: string): Promise<void> {
+	async handleRenameCommand(title: string, generated = false): Promise<void> {
 		const session = this.ctx.commandSession();
 		if (!session) return;
 		const { sessionManager } = session;
@@ -2064,7 +2064,11 @@ export class CommandController {
 			sessionManager.getSessionId() === sessionId &&
 			sessionManager.titleRevision === titleRevision;
 		try {
-			const persistence = sessionManager.setSessionName(title, "user");
+			const persistence = sessionManager.setSessionName(
+				title,
+				generated ? "auto" : "user",
+				generated ? "rename" : undefined,
+			);
 			titleRevision = sessionManager.titleRevision;
 			const stored = await persistence;
 			if (!isCurrent()) return;

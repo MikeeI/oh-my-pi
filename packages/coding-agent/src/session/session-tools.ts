@@ -64,7 +64,7 @@ import skillNoticePrompt from "../prompts/system/skill-notice.md" with { type: "
 import toolCommandMountNoticePrompt from "../prompts/system/tool-command-mount-notice.md" with { type: "text" };
 import toolRosterNoticePrompt from "../prompts/system/tool-roster-notice.md" with { type: "text" };
 import evalPreludeGuidePrompt from "../prompts/tools/eval-prelude-first-call.md" with { type: "text" };
-import { type BuildSystemPromptResult, toolReadsSkillUris } from "../system-prompt";
+import { type BuildSystemPromptResult, type DynamicPromptPart, toolReadsSkillUris } from "../system-prompt";
 import { isMCPToolName, normalizeToolNames, presentationOrder } from "../tools/builtin-names";
 import {
 	type ApprovalMode,
@@ -216,7 +216,7 @@ export type SystemPromptRebuilder = (
 	tools: Map<string, AgentTool>,
 	toolCommands: ToolCommandState | undefined,
 	hiddenSkillNames: ReadonlySet<string> | undefined,
-) => Promise<BuildSystemPromptResult>;
+) => Promise<Omit<BuildSystemPromptResult, "dynamicParts"> & { dynamicParts?: DynamicPromptPart[] }>;
 
 /** Session-local skill visibility retained across a warm park/revive. */
 export interface SkillVisibilitySnapshot {
@@ -257,6 +257,7 @@ interface SessionToolsOptions {
 	 */
 	reconcileSettingsGatedTools?: (isBuiltIn: (name: string) => boolean) => Promise<SettingsGatedToolDelta>;
 	rebuildSystemPrompt?: SystemPromptRebuilder;
+	initialSystemPromptResult?: BuildSystemPromptResult;
 	getMcpServerInstructions?: () => Map<string, string> | undefined;
 	/**
 	 * Whether enabled MCP tools present as eval namespaces (`mcp.evalNamespaces`)
@@ -718,6 +719,8 @@ export class SessionTools {
 	#runtimeSelectedToolNames: ReadonlySet<string> | undefined;
 	#baseSystemPrompt: string[];
 	#systemPromptSources: SystemPromptSources | undefined;
+	/** Structured build of the last rendered head; see {@link systemPromptResult}. */
+	#systemPromptResult: BuildSystemPromptResult;
 	/**
 	 * Per-turn system prompt returned by a `before_agent_start` extension hook
 	 * ("replace the system prompt for this turn"). While set, base-prompt
@@ -847,6 +850,10 @@ export class SessionTools {
 		this.#setActiveToolNames = options.setActiveToolNames;
 		this.#baseSystemPrompt = options.baseSystemPrompt;
 		this.#systemPromptSources = options.systemPromptSources;
+		this.#systemPromptResult = options.initialSystemPromptResult ?? {
+			systemPrompt: options.baseSystemPrompt,
+			dynamicParts: [],
+		};
 		this.#skills = options.skills ?? [];
 		this.#promptSkills = this.#skills;
 		this.#hiddenSkillNames = options.initialSkillVisibility?.hiddenNames ?? NO_HIDDEN_SKILLS;
@@ -933,6 +940,13 @@ export class SessionTools {
 	/** Sources committed with the base prompt; appended blocks (memory promotion) keep them valid. */
 	get systemPromptSources(): SystemPromptSources | undefined {
 		return this.#systemPromptSources;
+	}
+
+	/** Structured build of the committed base prompt, for prompt inspection. */
+	get systemPromptResult(): BuildSystemPromptResult {
+		// Restored, adopted, and memory-promoted heads carry prompt bytes without their render metadata.
+		if (this.#systemPromptResult.systemPrompt === this.#baseSystemPrompt) return this.#systemPromptResult;
+		return { systemPrompt: this.#baseSystemPrompt, sources: this.#systemPromptSources, dynamicParts: [] };
 	}
 
 	/**
@@ -2064,7 +2078,7 @@ export class SessionTools {
 		const built = await this.#promptSurfaceScope.run(candidate, () =>
 			rebuildSystemPrompt(activeToolNames, this.#toolRegistry, this.#toolCommands, candidate.hiddenSkillNames),
 		);
-		return { built, candidate, signature, activeToolNames };
+		return { built: { ...built, dynamicParts: built.dynamicParts ?? [] }, candidate, signature, activeToolNames };
 	}
 
 	/**
@@ -2100,6 +2114,7 @@ export class SessionTools {
 			const { built } = rendered;
 			this.#baseSystemPrompt = built.systemPrompt;
 			this.#systemPromptSources = built.sources;
+			this.#systemPromptResult = built;
 			this.#promptSurface = rendered.candidate;
 			this.#headSignature = rendered.signature;
 			this.#setBasePromptToolCommandNames(built.toolCommandCatalogNames);

@@ -38,6 +38,8 @@ export interface CodingAgentCompileOptions {
 	readonly minifyIdentifiers?: boolean;
 	/** Disable Bun's built-in Darwin signing before the caller re-signs. */
 	readonly skipBuiltinCodesign?: boolean;
+	/** Include Bun's exact input/output dependency graph in the result. */
+	readonly metafile?: boolean;
 }
 
 /** omp's Windows executable identity, stamped over Bun's. */
@@ -56,7 +58,7 @@ const OMP_WINDOWS_BRANDING: WindowsBranding = {
  * graph supplied by an in-memory build plugin rather than generated files.
  * Windows executables get omp's icon and version resources in place of Bun's.
  */
-export async function compileCodingAgent(options: CodingAgentCompileOptions): Promise<void> {
+export async function compileCodingAgent(options: CodingAgentCompileOptions): Promise<Bun.BuildMetafile | undefined> {
 	const previousCodesignSetting = Bun.env.BUN_NO_CODESIGN_MACHO_BINARY;
 	if (options.skipBuiltinCodesign) {
 		Bun.env.BUN_NO_CODESIGN_MACHO_BINARY = "1";
@@ -106,6 +108,7 @@ export async function compileCodingAgent(options: CodingAgentCompileOptions): Pr
 				autoloadPackageJson: false,
 			},
 			throw: false,
+			metafile: options.metafile ?? false,
 		});
 		if (!output.success) {
 			throw new Error(`Coding-agent binary bundle failed:\n${output.logs.map(log => log.message).join("\n")}`);
@@ -113,6 +116,7 @@ export async function compileCodingAgent(options: CodingAgentCompileOptions): Pr
 		if (options.target ? options.target.startsWith("bun-windows") : process.platform === "win32") {
 			await brandWindowsExecutable(output.outputs[0].path, OMP_WINDOWS_BRANDING);
 		}
+		return output.metafile;
 	} finally {
 		if (previousCodesignSetting === undefined) {
 			delete Bun.env.BUN_NO_CODESIGN_MACHO_BINARY;
