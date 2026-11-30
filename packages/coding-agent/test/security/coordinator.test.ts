@@ -158,6 +158,17 @@ const MAIN = { sessionId: "parent-session", agentId: "Main" };
 const publishCall = { type: "toolCall", name: "security_publish", arguments: FIXTURE_PUBLICATION } as const;
 
 describe("native security coordinator", () => {
+	test("rejects a plan after its profile security-reviewer policy changes", async () => {
+		vi.spyOn(settings, "getAgentDir").mockReturnValue(temporaryRoot);
+		const subject = coordinator(mockModel().model);
+		const plan = await subject.preflight({ credentialId });
+		await Bun.write(
+			path.join(temporaryRoot, "prompts", "agents", "security-reviewer.md"),
+			"---\nname: security-reviewer\ndescription: Changed review policy\n---\nChanged review scope.\n",
+		);
+		await expect(subject.start({ planId: plan.id })).rejects.toThrow("Security scan plan is stale");
+	});
+
 	test("preflight accepts provider-owned Bedrock auth without an OAuth row", async () => {
 		const bedrockModel = getBundledModel("amazon-bedrock", "us.anthropic.claude-opus-4-8");
 		if (!bedrockModel) throw new Error("Expected bundled Bedrock model");

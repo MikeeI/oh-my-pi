@@ -26,7 +26,7 @@ import { type GlowingKeyword, MAGIC_KEYWORD_PERIOD_MS, magicKeywordLetters } fro
 import type { RichTextTermChip } from "../../../atoms";
 import { fileLink } from "../tools/file-common";
 import { expandKeyLabel } from "../../keys/hints";
-import { chipInk, fillRow, propsOf, termOf, withResolvedColor } from "./fill";
+import { chipInk, fillRow, hexBg, hexFg, propsOf, termOf, withResolvedColor } from "./fill";
 
 /** Prompt start, then command start: terminals that list commands read the marked row (#20123). */
 const ZONE_START = "\x1b]133;A\x07\x1b]133;B\x07";
@@ -62,7 +62,9 @@ export function paintRichTextChips(
 	for (const chip of chips) {
 		const prose = text.slice(at, chip.from);
 		if (prose) out += paintProse ? paintProse(prose, at) : prose;
-		const styled = chipInk(theme, chip.t, chip.color, chip.pill);
+		const styled = chip.fill
+			? hexBg(chip.fill, hexFg(chip.color, `\x1b[1m${chip.t}\x1b[22m`))
+			: chipInk(theme, chip.t, chip.color, chip.pill);
 		out += fileLink({ hyperlinks }, styled, chip.link?.path, chip.link?.line);
 		at = chip.to;
 	}

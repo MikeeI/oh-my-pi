@@ -23,10 +23,11 @@ import type {
 	ToolSpeculationPolicy,
 } from "@oh-my-pi/pi-agent-core";
 import type { Usage } from "@oh-my-pi/pi-ai";
-import { $env, isRecord, logger, prompt } from "@oh-my-pi/pi-utils";
+import { $env, getAgentDir, isRecord, logger, prompt } from "@oh-my-pi/pi-utils";
 import type { ToolSession } from "..";
 import type { EffectiveExtensionRoots } from "../capability/types";
 import type { Settings } from "../config/settings";
+import { resolveUserToolPromptSource } from "../prompts/tool-prompt-source";
 import taskDescriptionTemplate from "../prompts/tools/task.md" with { type: "text" };
 import taskAsyncContractTemplate from "../prompts/tools/task-async-contract.md" with { type: "text" };
 import taskCoordinationAdvisoryTemplate from "../prompts/tools/task-coordination-advisory.md" with { type: "text" };
@@ -160,7 +161,7 @@ interface TaskDescriptionOptions {
 }
 
 /** Render the tool description from a cached agent list and current settings. */
-function renderDescription(options: TaskDescriptionOptions): string {
+function renderDescription(options: TaskDescriptionOptions, descriptionSource: string): string {
 	const spawnPolicy = resolveSpawnPolicy(options.parentSpawns);
 	const spawningDisabled = !spawnPolicy.enabled;
 	const agents = [...options.agents, ...options.sessionAgents];
@@ -184,10 +185,13 @@ function renderDescription(options: TaskDescriptionOptions): string {
 		structured: !options.structured && agent.structured === true,
 	}));
 	const scoutAvailable = isScoutSpawnable(options.disabledAgents, options.parentSpawns);
-	return prompt.render(taskDescriptionTemplate, {
+	return prompt.render(descriptionSource, {
 		agents: renderedAgents,
 		scoutAvailable,
 		spawningDisabled,
+		// Disabled-agent and spawn-policy filtering must also constrain a profile's policy summary.
+		allowedAgentsText:
+			spawnPolicy.allowedAgents === null ? undefined : renderedAgents.map(agent => agent.name).join(", "),
 		defaultAgent: spawnPolicy.defaultAgent,
 		isolationEnabled: options.isolationEnabled,
 		applyIsolatedChanges: options.applyIsolatedChanges,
@@ -621,12 +625,13 @@ class TaskJobError extends AsyncJobError {}
 
 /**
  * Process-level create-time discovery memo and published reload snapshots,
- * keyed by resolved cwd, effective extension roots and discovery providers.
+ * keyed by resolved cwd, agent directory, effective extension roots and discovery providers.
  *
  * Startup can begin the scan before a ToolSession exists. `TaskTool.create`
  * looks up the session's current identity so it shares that work only if the
- * scope and settings still match. Explicit reloads replace only the matching
- * snapshot; execution-time discovery stays fresh.
+ * scope, profile, and settings still match. Sessions may share a cwd while
+ * carrying different profiles, so the agent directory is part of that identity.
+ * Explicit reloads replace only the matching snapshot; execution-time discovery stays fresh.
  * The memo tracks the live `discoverAgents` binding, so a test spy invalidates
  * both caches automatically.
  */
@@ -636,14 +641,16 @@ let discoveryMemoFn: typeof discoverAgents | undefined;
 
 function discoveryCacheKey(
 	cwd: string,
+	agentDir: string,
 	extensionRoots?: EffectiveExtensionRoots,
 	sources = getAgentDiscoverySources(),
 ): string {
-	return `${path.resolve(cwd)}\0${sources}\0${JSON.stringify(extensionRoots ?? null)}`;
+	return `${path.resolve(cwd)}\0${path.resolve(agentDir)}\0${sources}\0${JSON.stringify(extensionRoots ?? null)}`;
 }
 
 function discoverAgentsForCreate(
 	cwd: string,
+	agentDir: string,
 	extensionRoots?: EffectiveExtensionRoots,
 	refresh = false,
 ): Promise<DiscoveryResult> {
@@ -654,10 +661,10 @@ function discoverAgentsForCreate(
 		discoverySnapshots.clear();
 	}
 	const sources = getAgentDiscoverySources();
-	const key = discoveryCacheKey(cwd, extensionRoots, sources);
+	const key = discoveryCacheKey(cwd, agentDir, extensionRoots, sources);
 	let pending = refresh ? undefined : discoveryMemo.get(key);
 	if (!pending) {
-		pending = fn(cwd, undefined, extensionRoots, sources);
+		pending = fn(cwd, undefined, extensionRoots, sources, agentDir);
 		discoveryMemo.set(key, pending);
 		pending.catch(() => {
 			if (discoveryMemo.get(key) === pending) discoveryMemo.delete(key);
@@ -671,8 +678,12 @@ function discoverAgentsForCreate(
 }
 
 /** Rescan one cwd and publish its definitions to existing and future task tools. */
-export async function refreshAgentDiscovery(cwd: string, extensionRoots?: EffectiveExtensionRoots): Promise<void> {
-	await discoverAgentsForCreate(cwd, extensionRoots, true);
+export async function refreshAgentDiscovery(
+	cwd: string,
+	extensionRoots?: EffectiveExtensionRoots,
+	agentDir?: string,
+): Promise<void> {
+	await discoverAgentsForCreate(cwd, agentDir ?? getAgentDir(), extensionRoots, true);
 }
 
 /** A spawn's `assignment`, labelling and displaying the run: its `task`, or every step as one brief. */
@@ -884,8 +895,13 @@ export class TaskTool implements AgentTool<TaskToolSchemaInstance, TaskToolDetai
 	get description(): string {
 		const disabledAgents = cfgTaskDisabledAgents.get(this.session.settings);
 		const agents =
-			discoverySnapshots.get(discoveryCacheKey(this.session.cwd, this.session.effectiveExtensionRoots?.())) ??
-			this.#discoveredAgents;
+			discoverySnapshots.get(
+				discoveryCacheKey(
+					this.session.cwd,
+					this.session.settings.getAgentDir(),
+					this.session.effectiveExtensionRoots?.(),
+				),
+			) ?? this.#discoveredAgents;
 		const sessionAgents = this.session.advertisedSessionAgents?.() ?? this.session.getSessionAgents?.() ?? [];
 		const planMode = this.session.getPlanModeState?.()?.enabled === true;
 		const isolationEnabled = cfgTaskIsolationEnabled.get(this.session.settings);
@@ -899,24 +915,32 @@ export class TaskTool implements AgentTool<TaskToolSchemaInstance, TaskToolDetai
 						this.session.modelRegistry,
 					)
 				: undefined);
-		return renderDescription({
-			agents,
-			sessionAgents,
-			isolationEnabled: !planMode && isolationEnabled,
-			applyIsolatedChanges: cfgTaskIsolationApply.get(this.session.settings),
-			disabledAgents,
-			batchEnabled: this.#isBatchEnabled(),
-			effortEnabled: cfgTaskEnableEffort.get(this.session.settings),
-			perCallModelEnabled: perCallModel,
-			perCallModelAdvertisement,
-			evalToolsEnabled: evalToolsEnabled(this.session),
-			structured: this.#isStructured(),
-			steps: cfgTaskSteps.get(this.session.settings),
-			asyncEnabled: cfgAsyncEnabled.get(this.session.settings),
-			ircEnabled: isSessionIrcEnabled(this.session),
-			asyncGuidance: this.delegationGuidance,
-			parentSpawns: this.session.getSessionSpawns() ?? "*",
+		const descriptionSource = resolveUserToolPromptSource({
+			agentDir: this.session.settings.getAgentDir(),
+			toolName: this.name,
+			bundledSource: taskDescriptionTemplate,
 		});
+		return renderDescription(
+			{
+				agents,
+				sessionAgents,
+				isolationEnabled: !planMode && isolationEnabled,
+				applyIsolatedChanges: cfgTaskIsolationApply.get(this.session.settings),
+				disabledAgents,
+				batchEnabled: this.#isBatchEnabled(),
+				effortEnabled: cfgTaskEnableEffort.get(this.session.settings),
+				perCallModelEnabled: perCallModel,
+				perCallModelAdvertisement,
+				evalToolsEnabled: evalToolsEnabled(this.session),
+				structured: this.#isStructured(),
+				steps: cfgTaskSteps.get(this.session.settings),
+				asyncEnabled: cfgAsyncEnabled.get(this.session.settings),
+				ircEnabled: isSessionIrcEnabled(this.session),
+				asyncGuidance: this.delegationGuidance,
+				parentSpawns: this.session.getSessionSpawns() ?? "*",
+			},
+			descriptionSource,
+		);
 	}
 	private constructor(
 		private readonly session: ToolSession,
@@ -1078,11 +1102,15 @@ export class TaskTool implements AgentTool<TaskToolSchemaInstance, TaskToolDetai
 		});
 	}
 
-	/** Start or reuse discovery of the agents a TaskTool will offer for this session scope. */
+	/**
+	 * Start or reuse discovery of the agents a TaskTool will offer for this session scope and profile.
+	 * Callers without settings (startup scans before a session exists) use the process agent directory.
+	 */
 	static async discoverAgents(
-		session: Pick<ToolSession, "cwd" | "effectiveExtensionRoots">,
+		session: Pick<ToolSession, "cwd" | "effectiveExtensionRoots"> & Partial<Pick<ToolSession, "settings">>,
 	): Promise<AgentDefinition[]> {
-		return (await discoverAgentsForCreate(session.cwd, session.effectiveExtensionRoots?.())).agents;
+		const agentDir = session.settings?.getAgentDir() ?? getAgentDir();
+		return (await discoverAgentsForCreate(session.cwd, agentDir, session.effectiveExtensionRoots?.())).agents;
 	}
 
 	/** Create a TaskTool synchronously from agents found by {@link TaskTool.discoverAgents}. */

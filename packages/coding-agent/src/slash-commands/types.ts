@@ -26,6 +26,8 @@ export interface BuiltinSlashCommand {
 	allowArgs?: boolean;
 	/** The argument is one model selector (`/model opus:high:fast`), completed by the model mention palette. */
 	modelArgument?: boolean;
+	/** Whether generic prompt completions may serve command arguments when command-specific completion has no match. */
+	argumentCompletionMode?: "exclusive" | "prompt";
 	/** Subcommands for dropdown completion (e.g. /mcp add, /mcp list). */
 	subcommands?: SubcommandDef[];
 	/**

@@ -3422,20 +3422,24 @@ function isToolControlMessage(message: MessageParam): boolean {
 const ANTHROPIC_MAX_BREAKPOINTS = 4;
 const ANTHROPIC_DECIMATION_INTERVAL = 15;
 
+function countHeadBreakpoints(params: MessageCreateParamsStreaming): number {
+	let count = 0;
+	for (const block of Array.isArray(params.system) ? params.system : []) {
+		if (typeof block !== "string" && block?.cache_control != null) count++;
+	}
+	for (const tool of Array.isArray(params.tools) ? params.tools : []) {
+		if (tool?.cache_control != null) count++;
+	}
+	return count;
+}
+
 /**
  * Spend the breakpoints the head left on the message tail: newest message, every
  * 15th conversational turn, the newest before a per-call/turn-scoped mark, then the second-newest.
  */
 function applyPromptCaching(params: MessageCreateParamsStreaming, cacheControl?: AnthropicCacheControl): void {
 	if (!cacheControl) return;
-	let headBreakpoints = 0;
-	for (const block of Array.isArray(params.system) ? params.system : []) {
-		if (typeof block !== "string" && block?.cache_control != null) headBreakpoints++;
-	}
-	for (const tool of Array.isArray(params.tools) ? params.tools : []) {
-		if (tool?.cache_control != null) headBreakpoints++;
-	}
-	const messageBudget = Math.max(0, ANTHROPIC_MAX_BREAKPOINTS - headBreakpoints);
+	const messageBudget = Math.max(0, ANTHROPIC_MAX_BREAKPOINTS - countHeadBreakpoints(params));
 	if (messageBudget <= 0 || params.messages.length === 0) return;
 	// The `Continue.` pad after a trailing assistant is absent from the next
 	// turn, so the rolling window anchors on the real assistant before it.
@@ -3491,8 +3495,34 @@ function applyPromptCaching(params: MessageCreateParamsStreaming, cacheControl?:
 	for (const index of trailingCandidates) decorate(index);
 }
 
-/** Leading tags of per-session/per-turn system segments; the head breakpoint anchors before them. */
-const VOLATILE_SYSTEM_SEGMENT_MARKERS = ["<memories>", "<project-context>"];
+/**
+ * System-prompt segments whose bytes differ between sessions or turns of the
+ * same agent: per-turn memory recall (`<memories>`) and the coding agent's
+ * working-directory context (`<project-context>`: context files with their
+ * paths and session append text, followed by `<workspace-context>` with the
+ * workspace tree and roots; advisors use the same tag for their context-file
+ * block). The coding agent renders them
+ * as their own `systemPrompt` array elements after the large static prompt.
+ * The system cache breakpoint anchors on the block right before the first
+ * such segment, so the static head is shared byte-for-byte across sessions in
+ * different directories (e.g. one git worktree per task) and a recall refresh
+ * re-bills only the suffix and the message tail.
+ *
+ * Everything from the first volatile segment on sits after the head
+ * breakpoint, including stable blocks appended behind it (per-spawn subagent
+ * role text, `before_agent_start` extension policy): prefix caching is
+ * positional, so bytes after a changing segment can never extend the cached
+ * head anyway; the rolling message breakpoints still cover them.
+ *
+ * Detection is by our own markup, not model identity: only a leading tag
+ * counts, so stable segments quoting these tags elsewhere are unaffected.
+ */
+const PROJECT_CONTEXT_SEGMENT_MARKER = "<project-context>";
+const VOLATILE_SYSTEM_SEGMENT_MARKERS = ["<memories>", PROJECT_CONTEXT_SEGMENT_MARKER];
+
+function volatileSystemSuffixStart(blocks: AnthropicSystemBlock[]): number {
+	return blocks.findIndex(block => VOLATILE_SYSTEM_SEGMENT_MARKERS.some(marker => block.text.startsWith(marker)));
+}
 
 /** Anchor cache_control on the stable head (last non-deferred tool, last stable system block). */
 function applyHeadCaching(
@@ -3507,15 +3537,45 @@ function applyHeadCaching(
 		if (anchorTool) anchorTool.cache_control = { ...cacheControl };
 	}
 	if (systemBlocks && systemBlocks.length > 0) {
-		const suffixStart = systemBlocks.findIndex(block =>
-			VOLATILE_SYSTEM_SEGMENT_MARKERS.some(marker => block.text.startsWith(marker)),
-		);
+		const suffixStart = volatileSystemSuffixStart(systemBlocks);
 		const anchor = systemBlocks[suffixStart <= 0 ? systemBlocks.length - 1 : suffixStart - 1];
 		if (anchor && anchor.cache_control == null) {
 			for (const block of systemBlocks) delete block.cache_control;
 			anchor.cache_control = { ...cacheControl };
 		}
 	}
+}
+
+/**
+ * Spend a breakpoint the message pass left idle on the `<project-context>`
+ * block that opens the volatile suffix (#16883). Anthropic writes cache entries
+ * only at breakpoints, so without one every new session re-writes the project
+ * context at its first message breakpoint, even in an unchanged directory. A
+ * session's first request carries one message (the date/cwd reminder shares
+ * it) and leaves a slot, so same-cwd sessions read the project context instead;
+ * later turns keep both rolling message breakpoints, which already cover it,
+ * and the tool breakpoint stays in place.
+ *
+ * A first request whose interior message carries a per-call mark spends both
+ * message slots in `applyPromptCaching` and gets no project breakpoint.
+ */
+function applyProjectContextCaching(
+	params: MessageCreateParamsStreaming,
+	systemBlocks: AnthropicSystemBlock[] | undefined,
+	cacheControl?: AnthropicCacheControl,
+): void {
+	if (!cacheControl || !systemBlocks) return;
+	const block = systemBlocks[volatileSystemSuffixStart(systemBlocks)];
+	if (!block || block.cache_control != null || !block.text.startsWith(PROJECT_CONTEXT_SEGMENT_MARKER)) return;
+	let used = countHeadBreakpoints(params);
+	for (const message of params.messages) {
+		if (!Array.isArray(message.content)) continue;
+		for (const part of message.content) {
+			if ("cache_control" in part && part.cache_control != null) used++;
+		}
+	}
+	if (used >= ANTHROPIC_MAX_BREAKPOINTS) return;
+	block.cache_control = { ...cacheControl };
 }
 
 function usesAdaptiveThinkingTagOnly(model: Model<"anthropic-messages">): boolean {
@@ -4290,6 +4350,7 @@ function buildParams(
 	disableThinkingIfToolChoiceForced(params, model);
 	ensureMaxTokensForThinking(params, maxOutputTokens);
 	applyPromptCaching(params, cacheControl);
+	applyProjectContextCaching(params, systemBlocks, cacheControl);
 
 	return {
 		params,

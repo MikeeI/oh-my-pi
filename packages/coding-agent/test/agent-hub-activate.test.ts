@@ -25,7 +25,7 @@ import { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
 import { visitEntriesFromFileStream } from "@oh-my-pi/pi-coding-agent/session/session-loader";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
-import { getBundledAgent } from "@oh-my-pi/pi-coding-agent/task/agents";
+import { getBundledAgentsMap } from "@oh-my-pi/pi-coding-agent/task/agents";
 import { SessionObserverRegistry } from "@oh-my-pi/pi-coding-agent/task/session-observer-registry";
 import { TempDir } from "@oh-my-pi/pi-utils";
 import { type HubProps, type MountedHub, mountAgentHub } from "./helpers/agent-hub";
@@ -248,7 +248,8 @@ describe("Agent hub Enter activation", () => {
 				{ type: "model_change", model: "openai-codex/gpt-5.6-luna" },
 				{
 					type: "session_init",
-					systemPrompt: `base prompt\n\nROLE\n====\n${getBundledAgent("scout")?.systemPrompt}`,
+					// Legacy role inference recognizes the immutable bundled prompt, not today's profile override.
+					systemPrompt: `base prompt\n\nROLE\n====\n${getBundledAgentsMap().get("scout")?.systemPrompt}`,
 					task: "Inspect persisted telemetry.",
 					tools: ["read", "grep"],
 				},

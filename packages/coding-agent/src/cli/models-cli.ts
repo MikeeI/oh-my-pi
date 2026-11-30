@@ -20,6 +20,8 @@ import { discoverSessionAuthStorage as discoverAuthStorage } from "../session/au
 import { SessionManager } from "../session/session-manager";
 import { EventBus } from "../utils/event-bus";
 
+import { APP_DISPLAY_NAME } from "../app-version";
+
 export type ModelsAction = "ls" | "find" | "refresh";
 
 export interface ModelsCommandArgs {
@@ -284,7 +286,9 @@ export async function runModelsListing(options: RunModelsListingOptions): Promis
  */
 export async function runModelsCommand({ action, pattern, flags }: ModelsCommandArgs): Promise<void> {
 	if (action === "find" && !pattern?.trim()) {
-		process.stderr.write("`omp models find` requires a search substring, e.g. `omp models find minimax`\n");
+		process.stderr.write(
+			`\`${APP_DISPLAY_NAME} models find\` requires a search substring, e.g. \`${APP_DISPLAY_NAME} models find minimax\`\n`,
+		);
 		process.exitCode = 1;
 		return;
 	}

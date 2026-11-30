@@ -19,7 +19,13 @@ import type { ImageContent } from "@oh-my-pi/pi-ai";
 import { For, type JSXNode, type Reactive, read, Show } from "@oh-my-pi/pi-tui";
 import { formatBytes } from "@oh-my-pi/pi-utils";
 import type { RichTextAtom, RichTextPart, TspSpan } from "@oh-my-pi/pi-wire";
-import { expandUnwrappedPastes, richTextToMarkdownView, richTextToPlainCopy } from "../../../atoms";
+import {
+	expandUnwrappedPastes,
+	type RichTextTermChip,
+	type RichTextViewOptions,
+	richTextToMarkdownView,
+	richTextToPlainCopy,
+} from "../../../atoms";
 import { buildAtomHovercard } from "../atom-hovercard";
 import { magicKeywordRanges } from "../../../session/magic-keywords";
 import type { GlowingKeyword } from "../../composer/magic-keywords";
@@ -53,6 +59,8 @@ export interface UserMessageModel {
 	readonly synthetic?: boolean;
 	/** Delivered into the response that was streaming. */
 	readonly liveSteered?: boolean;
+	/** `richText` is a typed file-command invocation shown instead of its expanded body (MOMP). */
+	readonly command?: boolean;
 	/** Magic keywords that glow in the prompt (the enabled ones); none when absent. */
 	readonly magicKeywords?: Reactive<readonly GlowingKeyword[]>;
 	/** When the message was sent (ms). */
@@ -175,6 +183,31 @@ export function SyntheticMessage(props: {
 	);
 }
 
+/** The typed `/name` that opens a file-command invocation (MOMP). */
+const COMMAND_NAME = /^\/\S+/;
+/** File-command chips: a filled Dracula light-violet pill with dark Dracula text (MOMP). */
+const COMMAND_CHIP_FILL = "#c8a1ff";
+const COMMAND_CHIP_INK = "#282a36";
+
+/** A confirmed file-command invocation's view with its leading `/name` marked as the command chip (MOMP). */
+export function withCommandChip(view: { text: string; marks: TspSpan[]; termChips: RichTextTermChip[] }): {
+	text: string;
+	marks: TspSpan[];
+	termChips: RichTextTermChip[];
+} {
+	// Only prose before the first atom can name the command; an atom label never extends it.
+	const name = COMMAND_NAME.exec(view.text.slice(0, view.termChips[0]?.from ?? view.text.length))?.[0];
+	if (!name) return view;
+	return {
+		text: view.text,
+		marks: [{ t: name, from: 0, to: name.length, s: "customMessageLabel strong" }, ...view.marks],
+		termChips: [
+			{ from: 0, to: name.length, t: name, color: COMMAND_CHIP_INK, fill: COMMAND_CHIP_FILL },
+			...view.termChips,
+		],
+	};
+}
+
 /** A user prompt bubble. */
 export function UserMessage(props: { model: UserMessageModel }): JSXNode {
 	const { model } = props;
@@ -200,13 +233,15 @@ export function UserMessage(props: { model: UserMessageModel }): JSXNode {
 			sourcePath:
 				atom.type === "image" || atom.type === "video" ? (atom.link ?? model.imageLinks?.[atom.n - 1]) : undefined,
 		});
-	const display = richTextToMarkdownView(richText, { hovercard });
+	const view = (options: RichTextViewOptions) => {
+		const rendered = richTextToMarkdownView(richText, options);
+		return model.command ? withCommandChip(rendered) : rendered;
+	};
+	const display = view({ hovercard });
 	const keywords = (): readonly GlowingKeyword[] => (synthetic ? [] : (read(model.magicKeywords) ?? []));
 	// Natively a glowing prose keyword uses shimmer; a coinciding atom label isn't a keyword.
 	const marks = (): readonly TspSpan[] | undefined => {
-		const chipMarks = fleetStatus
-			? richTextToMarkdownView(richText, { fleetStatus, hovercard }).marks
-			: display.marks;
+		const chipMarks = fleetStatus ? view({ fleetStatus, hovercard }).marks : display.marks;
 		const active = keywords();
 		if (active.length === 0) return chipMarks.length ? chipMarks : undefined;
 		let spans: TspSpan[] | undefined;

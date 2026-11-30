@@ -7,7 +7,13 @@ const yieldedPause: AgentSessionEvent = { type: "agent_pause", messages: [], yie
 const agentEnd: AgentSessionEvent = { type: "agent_end", messages: [] };
 
 function harness() {
-	const session = { isRunActive: false, isStreaming: false, hasAdmittedSubmission: false, queuedMessageCount: 0 };
+	const session = {
+		isRunActive: false,
+		isStreaming: false,
+		isRunningRoutine: false,
+		hasAdmittedSubmission: false,
+		queuedMessageCount: 0,
+	};
 	const frames: object[] = [];
 	const watcher = new RpcSessionSettleWatcher(session, frame => frames.push(frame));
 	return { session, frames, watcher };
