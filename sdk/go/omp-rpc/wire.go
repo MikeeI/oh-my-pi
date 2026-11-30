@@ -574,16 +574,16 @@ func (v ParentIrc) MarshalJSON() ([]byte, error) {
 }
 
 type UserMessage struct {
-	Content          MessageContent             `json:"content"`
-	Timestamp        float64                    `json:"timestamp"`
-	ParentIrc        *ParentIrc                 `json:"parentIrc,omitempty"`
-	Synthetic        *bool                      `json:"synthetic,omitempty"`
-	Steering         *bool                      `json:"steering,omitempty"`
-	LiveSteered      *bool                      `json:"liveSteered,omitempty"`
+	Content           MessageContent             `json:"content"`
+	Timestamp         float64                    `json:"timestamp"`
+	ParentIrc         *ParentIrc                 `json:"parentIrc,omitempty"`
+	Synthetic         *bool                      `json:"synthetic,omitempty"`
+	Steering          *bool                      `json:"steering,omitempty"`
+	LiveSteered       *bool                      `json:"liveSteered,omitempty"`
 	CommandInvocation *string                    `json:"commandInvocation,omitempty"`
-	HistoryRewriteAt *float64                   `json:"historyRewriteAt,omitempty"`
-	Attribution      *Attribution               `json:"attribution,omitempty"`
-	ProviderPayload  map[string]json.RawMessage `json:"providerPayload,omitempty"`
+	HistoryRewriteAt  *float64                   `json:"historyRewriteAt,omitempty"`
+	Attribution       *Attribution               `json:"attribution,omitempty"`
+	ProviderPayload   map[string]json.RawMessage `json:"providerPayload,omitempty"`
 	// Extra holds undeclared keys and declared keys whose value did not decode (that field stays zero).
 	// Encoding writes them back, over a declared field with the same key.
 	Extra map[string]json.RawMessage `json:"-"`
