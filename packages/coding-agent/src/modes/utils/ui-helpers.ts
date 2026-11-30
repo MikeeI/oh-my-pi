@@ -66,6 +66,7 @@ import type {
 	AssistantView,
 	CompactionQueuedMessage,
 	InteractiveModeContext,
+	NewVersionNotificationOptions,
 	PendingTool,
 	RenderInitialMessagesOptions,
 	RenderSessionContextOptions,
@@ -1111,8 +1112,8 @@ export class UiHelpers {
 		);
 	}
 
-	showNewVersionNotification(newVersion: string): void {
-		this.ctx.present(() => jsx(UpdateNotice, { version: newVersion }));
+	showNewVersionNotification(newVersion: string, options: NewVersionNotificationOptions = {}): void {
+		this.ctx.present(() => jsx(UpdateNotice, { version: newVersion, ...options }));
 	}
 
 	/** Feed the queued-message band: the session's steering and follow-ups, plus the compaction queue. */
@@ -1227,13 +1228,11 @@ export class UiHelpers {
 	}
 
 	isKnownSlashCommand(text: string): boolean {
-		if (!text.startsWith("/")) return false;
 		const parsed = parseSlashCommand(text);
-		const builtin = parsed && lookupBuiltinSlashCommand(parsed.name);
+		if (!parsed) return false;
+		const commandName = parsed.name;
+		const builtin = lookupBuiltinSlashCommand(commandName);
 		if (builtin && (builtin.allowArgs || !parsed.args)) return true;
-		const spaceIndex = text.indexOf(" ");
-		const commandName = spaceIndex === -1 ? text.slice(1) : text.slice(1, spaceIndex);
-		if (!commandName) return false;
 
 		if (this.ctx.session.extensionRunner?.getCommand(commandName)) {
 			return true;
@@ -1245,7 +1244,7 @@ export class UiHelpers {
 			}
 		}
 
-		return this.ctx.fileSlashCommands.has(commandName);
+		return this.ctx.fileSlashCommands.has(commandName) || this.ctx.routineSlashCommands.has(commandName);
 	}
 
 	async flushCompactionQueue(options?: { willRetry?: boolean }): Promise<void> {

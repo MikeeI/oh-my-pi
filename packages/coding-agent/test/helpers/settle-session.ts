@@ -85,6 +85,8 @@ export function settleFlags() {
 export function fakeSettleSession() {
 	const flags = settleFlags();
 	return {
+		// MOMP-ROUTINES: the settle predicate also reads routine ownership, which has no settle wait.
+		isRunningRoutine: false,
 		get isRunActive(): boolean {
 			return flags.get("isRunActive");
 		},

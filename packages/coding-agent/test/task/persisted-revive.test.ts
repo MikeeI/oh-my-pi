@@ -207,7 +207,10 @@ interface ReviveOwnerOptions {
 }
 
 function createFactory(cwd: string, owner: ReviveOwnerOptions = {}) {
+	const settings = owner.settings ?? Settings.isolated();
+	settings.getAgentDir = () => cwd;
 	const parentSession = {
+		settings,
 		sessionManager: { getCwd: () => cwd, getArtifactManager: () => undefined, getSessionId: () => "root-session" },
 		sessionFile: path.join(cwd, "parent.jsonl"),
 		get effectiveExtensionRoots() {
@@ -222,7 +225,7 @@ function createFactory(cwd: string, owner: ReviveOwnerOptions = {}) {
 		session: parentSession,
 		authStorage: owner.authStorage ?? ({} as never),
 		modelRegistry: owner.modelRegistry ?? ({ authStorage: {} } as ModelRegistry),
-		settings: owner.settings ?? Settings.isolated(),
+		settings,
 		enableLsp: true,
 		eventBus: owner.eventBus,
 	});
@@ -740,6 +743,7 @@ describe("persisted subagent revival", () => {
 			sessionManager: SessionManager.inMemory(cwd),
 			modelRegistry,
 			scopedModels: () => models,
+			agentDir: cwd,
 		});
 		mentions.syncFromBranch();
 		mentions.register("mock/mentioned");
@@ -748,6 +752,7 @@ describe("persisted subagent revival", () => {
 
 	const liveParent = (model: Model, cwd: string, agents: AgentDefinition[] = [], roots = MERGE_ROOTS) => ({
 		model,
+		settings: Object.assign(Settings.isolated(), { getAgentDir: () => cwd }),
 		sessionManager: { getCwd: () => cwd },
 		effectiveExtensionRoots: roots,
 		getSessionAgents: () => agents,
@@ -784,7 +789,7 @@ describe("persisted subagent revival", () => {
 		const lifecycle = lifecycleWith(createFactory(cwd, { modelRegistry, sessionAgents: rootAgents }));
 
 		expect((await lifecycle.ensureLive("child")).model).toBe(target);
-		expect(discover).toHaveBeenCalledWith(parentCwd, undefined, parentRoots);
+		expect(discover).toHaveBeenCalledWith(parentCwd, undefined, parentRoots, undefined, parentCwd);
 		expect(dispatchCheck(created)(target)).toBeUndefined();
 		expect(() => dispatchCheck(created)(rootMentionModel)).toThrow(/not approved/);
 	});
@@ -1231,7 +1236,9 @@ describe("cold revival replays the system prompt the last request sent", () => {
 		const session: AgentSession = new AgentSession({
 			agent,
 			sessionManager,
-			settings: Settings.isolated({ "compaction.enabled": false, "todo.enabled": false }),
+			settings: Object.assign(Settings.isolated({ "compaction.enabled": false, "todo.enabled": false }), {
+				getAgentDir: () => sessionManager.getCwd(),
+			}),
 			modelRegistry: {
 				getApiKey: async () => "test-key",
 				getAvailable: () => [],
@@ -1296,7 +1303,7 @@ describe("cold revival replays the system prompt the last request sent", () => {
 			task: "do work",
 			index: 0,
 			id: "prompt-blocks",
-			settings: Settings.isolated(),
+			settings: Object.assign(Settings.isolated(), { getAgentDir: () => cwd }),
 			modelRegistry: { refresh: async () => {} } as unknown as ModelRegistry,
 			enableLsp: false,
 			...extra,
@@ -1360,11 +1367,21 @@ describe("cold revival replays the system prompt the last request sent", () => {
 		batch = 1;
 	});
 
-	/** The executor's own subagent prompt over a default block listing the active tools. */
+	/** The executor's own subagent prompt over an SDK block listing the active tools. */
 	function subagentPrompt(toolNames: string[], options?: CreateAgentSessionOptions): string[] {
-		const build = options?.systemPrompt;
-		if (typeof build !== "function") throw new Error("Expected a system prompt builder");
-		return [build([`default: ${toolNames.join(",")}`])].flat();
+		const transform = options?.systemPromptTransform;
+		// Cold revival supplies the wire snapshot directly; a fresh spawn computes it from runtime inputs.
+		const base = [`default: ${toolNames.join(",")}`];
+		if (!transform) {
+			if (typeof options?.systemPrompt !== "function") throw new Error("Expected a persisted system prompt");
+			return [options.systemPrompt(base)].flat();
+		}
+		const result = transform({
+			systemPrompt: base,
+			dynamicParts: [],
+			toolCommandCatalogNames: [],
+		}).systemPrompt;
+		return typeof options.systemPrompt === "function" ? [options.systemPrompt(result)].flat() : result;
 	}
 
 	const registerPeer = (activity?: string) =>
@@ -1418,8 +1435,14 @@ describe("cold revival replays the system prompt the last request sent", () => {
 	});
 
 	it("warm-revives with the roster it was sent with, not a discarded rebuild's or a joined peer's", async () => {
-		const spawned = await spawn(makeTempDir(), subagentPrompt);
-		expect(spawned.requests.at(-1)!.join("\n")).toContain("(no other agents)");
+		const cwd = makeTempDir();
+		// The operator owns roster wording; verify the selected wrapper's explicit empty and populated branches.
+		await Bun.write(
+			path.join(cwd, ".omp", "SUBAGENT-SYSTEM.template.md"),
+			"{% if ircSelfId %}ROSTER:{% for peer in ircPeers %}{{ peer.id }};{% else %}EMPTY{% endfor %}{% else %}IRC:DISABLED{% endif %}",
+		);
+		const spawned = await spawn(cwd, subagentPrompt);
+		expect(spawned.requests.at(-1)!.join("\n")).toContain("ROSTER:EMPTY");
 		registerPeer();
 		await spawned.session.refreshBaseSystemPrompt(() => false);
 		expect(spawned.session.systemPrompt.join("\n")).not.toContain("`Peer`");

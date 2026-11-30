@@ -204,6 +204,20 @@ describe("InputController keybinding setup", () => {
 		expect(handled).toBe(stage === "composer" ? 1 : 0);
 	});
 
+	it.each([
+		{ draft: "", available: true, calls: 1 },
+		{ draft: "", available: false, calls: 1 },
+		{ draft: " ", available: true, calls: 0 },
+	])("offers PageUp to native tmux only without a draft: $draft, $available", ({ draft, available, calls }) => {
+		const { ctx, editor, press } = createContext();
+		const openNativeScrollback = vi.fn(() => available);
+		editor.setText(draft);
+		new InputController(ctx, undefined, openNativeScrollback).setupKeyHandlers();
+		const stage = press("pageUp");
+		expect(openNativeScrollback).toHaveBeenCalledTimes(calls);
+		if (!draft && available) expect(stage).toBe("composer");
+	});
+
 	it("opens inline follow-up only with an empty focused editor and a ready BTW answer", () => {
 		const { editor, fn, press, setFocused } = wired();
 		expect(press("f")).toBe("unhandled");

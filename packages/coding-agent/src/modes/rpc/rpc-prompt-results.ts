@@ -93,7 +93,8 @@ export class RpcPromptResults {
 	 *   allowing the settle watcher to mark activity when `false` is reported.
 	 * @param hooks.settledWithoutRun a prompt reported without starting a run (refused, aborted before
 	 *   dispatch, completed locally, failed, or its queued message taken back): no `agent_end` follows,
-	 *   so the host re-checks session settlement here.
+	 *   so the host re-checks session settlement here. Routine turns can end before their outer prompt
+	 *   releases its admission, so `agent_end` alone is insufficient for them either.
 	 */
 	constructor(
 		session: SessionSettleState,
