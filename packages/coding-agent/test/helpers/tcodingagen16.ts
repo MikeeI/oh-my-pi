@@ -204,6 +204,7 @@ export function createInputContext<C extends object = object, S extends object =
 		compactionQueuedMessages: [] as { text: string; mode: string; images?: ImageContent[] }[],
 		skillCommands: new Map<string, unknown>(),
 		fileSlashCommands: new Set<string>(),
+		routineSlashCommands: new Set<string>(),
 		mcpTestEscapeHandlers: new Set<() => void>(),
 		isBashMode: false,
 		isPythonMode: false,

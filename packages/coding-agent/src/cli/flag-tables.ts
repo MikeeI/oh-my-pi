@@ -51,10 +51,11 @@ const STRING_FIELDS = {
 	"--plan-yolo-into": "planYoloInto",
 	"--api-key": "apiKey",
 	"--system-prompt": "systemPrompt",
-	"--system-prompt-template": "systemPromptTemplate",
+	"--system-template": "systemTemplate",
 	"--append-system-prompt": "appendSystemPrompt",
 	/** Agent definition name that rule `agents` scoping matches against (default `main`). */
 	"--agent-name": "agentName",
+	"--agents-file": "agentsFile",
 	"--provider-session-id": "providerSessionId",
 	"--prompt-cache-key": "providerPromptCacheKey",
 	"--session-dir": "sessionDir",

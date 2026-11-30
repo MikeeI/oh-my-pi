@@ -46,6 +46,7 @@ import { modelKind } from "@oh-my-pi/pi-catalog/types";
 import { DEFAULT_MODEL_PER_PROVIDER } from "@oh-my-pi/pi-catalog/provider-models";
 import { fuzzyMatch } from "../utils/fuzzy";
 import { logger } from "@oh-my-pi/pi-utils";
+import { APP_DISPLAY_NAME } from "../app-version";
 import {
 	AUTO_THINKING,
 	concreteThinkingLevel,
@@ -2748,7 +2749,7 @@ function resolveCliModelInScope(
 			model: undefined,
 			selector: undefined,
 			warning: undefined,
-			error: `Unknown provider "${cliProvider}". Run "omp models" to see available providers/models.`,
+			error: `Unknown provider "${cliProvider}". Run "${APP_DISPLAY_NAME} models" to see available providers/models.`,
 		};
 	}
 
@@ -2837,7 +2838,7 @@ function resolveCliModelInScope(
 					selector: undefined,
 					thinkingLevel: undefined,
 					warning: resolved.warning,
-					error: `Model "${trimmedModel}" not found. Run "omp models" to see available models.`,
+					error: `Model "${trimmedModel}" not found. Run "${APP_DISPLAY_NAME} models" to see available models.`,
 				};
 			}
 		}
@@ -2898,7 +2899,7 @@ function resolveCliModelInScope(
 			selector: undefined,
 			thinkingLevel: undefined,
 			warning,
-			error: `Model "${display}" not found.${hint} Run "omp models" to see available models.`,
+			error: `Model "${display}" not found.${hint} Run "${APP_DISPLAY_NAME} models" to see available models.`,
 		};
 	}
 

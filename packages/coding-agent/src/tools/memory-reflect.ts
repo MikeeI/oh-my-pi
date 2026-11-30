@@ -3,6 +3,7 @@ import type { AgentTool, AgentToolResult } from "@oh-my-pi/pi-agent-core";
 import { prompt, untilAborted } from "@oh-my-pi/pi-utils";
 import { ensureBankExists } from "../hindsight/bank";
 import reflectDescription from "../prompts/tools/reflect.md" with { type: "text" };
+import { resolveUserToolPromptSource } from "../prompts/tool-prompt-source";
 import type { ToolSession } from ".";
 import { cfgMemoryBackend } from "../memory-backend/settings";
 import { hasRecallBackend, logFailure, requireHindsight, requireMnemopi } from "./memory-tool-support";
@@ -21,7 +22,13 @@ export class MemoryReflectTool implements AgentTool<typeof memoryReflectSchema> 
 	readonly approval = "read" as const;
 	readonly label = "Reflect";
 	get description(): string {
-		return prompt.render(reflectDescription);
+		return prompt.render(
+			resolveUserToolPromptSource({
+				agentDir: this.session.settings.getAgentDir(),
+				toolName: this.name,
+				bundledSource: reflectDescription,
+			}),
+		);
 	}
 	readonly parameters = memoryReflectSchema;
 	readonly strict = true;

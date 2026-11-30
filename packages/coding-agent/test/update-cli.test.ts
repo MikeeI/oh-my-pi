@@ -4,6 +4,11 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { BuildAnswer, BuildPatch, Fetch } from "@oh-my-pi/pi-coding-agent/cli/build-service";
+import {
+	comparableVersionForUpstreamCheck,
+	isUpstreamVersionNewer,
+	updateNotificationDetails,
+} from "@oh-my-pi/pi-coding-agent/app-version";
 import * as pluginCli from "@oh-my-pi/pi-coding-agent/cli/plugin-cli";
 import * as updateCli from "@oh-my-pi/pi-coding-agent/cli/update-cli";
 import Update from "@oh-my-pi/pi-coding-agent/commands/update";
@@ -593,6 +598,28 @@ describe("update-cli manager update recovery", () => {
 		await expect(managerUpdate(failed, reports(), new Error("no binary asset")).run).rejects.toThrow(
 			"update did not produce a working launcher and binary repair failed: Error: no binary asset",
 		);
+	});
+});
+
+describe("update-cli MOMP update safety", () => {
+	it("directs only the personal fork to the manual npm-package install", () => {
+		expect(updateCli.isMompPackage("@mikeei/momp")).toBe(true);
+		expect(updateCli.isMompPackage("@oh-my-pi/pi-coding-agent")).toBe(false);
+		expect(updateCli.buildMompUpdateInstruction()).toBe(
+			"bun install -g @mikeei/momp@latest --force --minimum-release-age 0",
+		);
+	});
+
+	it("compares upstream against the base version and recommends a rebase instead of omp update", () => {
+		expect(comparableVersionForUpstreamCheck("@mikeei/momp", "16.1.22-mikeei-2")).toBe("16.1.22");
+		expect(isUpstreamVersionNewer("16.1.22", "16.1.22-mikeei-2", "@mikeei/momp")).toBe(false);
+		expect(isUpstreamVersionNewer("16.1.23", "16.1.22-mikeei-2", "@mikeei/momp")).toBe(true);
+		expect(isUpstreamVersionNewer("16.1.22", "16.1.21", "@oh-my-pi/pi-coding-agent")).toBe(true);
+		expect(updateNotificationDetails("@mikeei/momp")).toEqual({
+			sourceLabel: "upstream",
+			actionText: "Rebase momp from upstream.",
+		});
+		expect(updateNotificationDetails("@oh-my-pi/pi-coding-agent")).toEqual({ actionText: "Run: omp update" });
 	});
 });
 

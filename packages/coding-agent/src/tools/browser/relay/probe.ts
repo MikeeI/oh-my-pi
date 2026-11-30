@@ -4,6 +4,7 @@
  */
 import { untilAborted, withTimeout } from "@oh-my-pi/pi-utils";
 import { VERSION } from "@oh-my-pi/pi-utils/dirs";
+import { APP_DISPLAY_NAME } from "../../../app-version";
 import { ToolError, throwIfAborted } from "../../tool-errors";
 import { probeCdpResponse } from "../attach";
 import type { RelayKind } from "./kind";
@@ -208,7 +209,7 @@ export async function requestRelayRestart(
 }
 
 /** The steps that replace an out-of-date relay extension. */
-export const UPDATE_RELAY_EXTENSION = "Run `omp browser-relay install` and reload the omp extension in Chrome.";
+export const UPDATE_RELAY_EXTENSION = `Run \`${APP_DISPLAY_NAME} browser-relay install\` and reload the omp extension in Chrome.`;
 
 /** Notice for an open through a ready relay whose extension an older omp installed (relay fixes stay inactive), or null. */
 export async function relayExtensionNotice(cdpUrl: string, signal?: AbortSignal): Promise<string | null> {

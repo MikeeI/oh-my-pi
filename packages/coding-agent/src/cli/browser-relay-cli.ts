@@ -5,6 +5,7 @@
  */
 
 import { Settings } from "../config/settings";
+import { APP_DISPLAY_NAME } from "../app-version";
 import { installRelayInChrome, resolveChromeInstallTarget } from "../tools/browser/relay/chrome";
 import {
 	browserRunsWith,
@@ -58,7 +59,9 @@ export async function runBrowserRelayCommand(args: BrowserRelayCommandArgs): Pro
 async function runSync(): Promise<void> {
 	const results = await syncRelayInstalls();
 	if (results.length === 0) {
-		console.log("No omp extension directories registered. Use `omp browser-relay install` to register one.");
+		console.log(
+			`No omp extension directories registered. Use \`${APP_DISPLAY_NAME} browser-relay install\` to register one.`,
+		);
 		return;
 	}
 	let failed = false;
@@ -180,7 +183,7 @@ async function runInstall(args: BrowserRelayCommandArgs): Promise<void> {
 	if (loaded.length > 0) {
 		console.log("");
 		console.log(
-			`Optional: \`omp config set browser.relay true\` makes the browser tool drive this ${browserName} by default.`,
+			`Optional: \`${APP_DISPLAY_NAME} config set browser.relay true\` makes the browser tool drive this ${browserName} by default.`,
 		);
 		return;
 	}
@@ -198,6 +201,6 @@ async function runInstall(args: BrowserRelayCommandArgs): Promise<void> {
 		"From then on omp updates and reloads it by itself. Its toolbar badge shows 'on' while its native host serves the relay.",
 	);
 	console.log(
-		`Optional: \`omp config set browser.relay true\` makes the browser tool drive this ${browserName} by default.`,
+		`Optional: \`${APP_DISPLAY_NAME} config set browser.relay true\` makes the browser tool drive this ${browserName} by default.`,
 	);
 }

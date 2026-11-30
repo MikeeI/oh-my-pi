@@ -197,6 +197,8 @@ export interface RichTextTermChip {
 	readonly color: string;
 	readonly pill?: boolean;
 	readonly link?: FileLink;
+	/** `#rrggbb` fill behind the label; `color` is then the label's ink. */
+	readonly fill?: string;
 }
 
 export function richTextToMarkdownView(

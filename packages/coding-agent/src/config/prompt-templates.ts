@@ -70,8 +70,8 @@ function appendInlineArgsFallback(rendered: string, argsText: string, usesInline
  *
  * @throws {prompt.TemplateError} on a malformed template.
  */
-export function renderArgTemplate(content: string, args: string[], name: string): string {
-	const argsText = args.join(" ");
+export function renderArgTemplate(content: string, args: string[], name: string, rawArgumentsText?: string): string {
+	const argsText = rawArgumentsText ?? args.join(" ");
 	const rendered = prompt.render(
 		content,
 		{ args, ARGUMENTS: argsText, arguments: argsText },
@@ -83,7 +83,13 @@ export function renderArgTemplate(content: string, args: string[], name: string)
 				for (const match of literal.matchAll(SHELL_ARG_PLACEHOLDERS)) {
 					const start = match.index;
 					if (start > cursor) yield literal.slice(cursor, start);
-					yield { value: substituteArgs(match[0], args) };
+					const placeholder = match[0];
+					yield {
+						value:
+							placeholder === "$ARGUMENTS" || placeholder === "$@"
+								? argsText
+								: substituteArgs(placeholder, args),
+					};
 					cursor = start + match[0].length;
 				}
 				if (cursor < literal.length) yield literal.slice(cursor);

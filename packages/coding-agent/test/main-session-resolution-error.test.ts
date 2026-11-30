@@ -18,6 +18,7 @@ import * as sessionListingModule from "@oh-my-pi/pi-coding-agent/session/session
 import { loadEntriesFromFile, loadSessionFile } from "@oh-my-pi/pi-coding-agent/session/session-loader";
 import { ForkSourceNotFoundError, SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import { FileSessionStorage } from "@oh-my-pi/pi-coding-agent/session/session-storage";
+import * as dirs from "@oh-my-pi/pi-utils/dirs";
 
 const args = (overrides: Partial<Args>): Args => ({
 	messages: [],
@@ -81,6 +82,18 @@ describe("createSessionManager — missing session (#2084)", () => {
 	afterEach(async () => {
 		vi.restoreAllMocks();
 		await fsp.rm(cwd, { recursive: true, force: true });
+	});
+
+	it("preserves the late-selected profile in both missing-session recovery commands", async () => {
+		resolvesTo(undefined);
+		vi.spyOn(dirs, "getActiveProfile").mockReturnValue("personal");
+		await expect(createSessionManager(args({ resume: ID, sessionDir }), cwd, stubSettings)).rejects.toMatchObject({
+			name: "SessionResolutionError",
+			hint: expect.stringContaining("`omp --profile personal --resume`"),
+		});
+		await expect(createSessionManager(args({ fork: ID, sessionDir }), cwd, stubSettings)).rejects.toMatchObject({
+			hint: expect.stringContaining("`omp --profile personal` to start a new one"),
+		});
 	});
 
 	const sessionFiles = () => fsp.readdir(sessionDir).catch(() => []);

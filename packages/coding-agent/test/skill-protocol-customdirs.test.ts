@@ -149,6 +149,15 @@ describe("skill:// resolution honors skills.customDirectories (#7190)", () => {
 		}
 	});
 
+	it("decodes an encoded semicolon without treating it as a new target", async () => {
+		await writeSkill(root, "mixed-skill");
+		await Bun.write(path.join(root, "mixed-skill", "reference;guide.md"), "encoded semicolon resource\n");
+		await activate([root]);
+		const output = text(await reader()("skill://mixed-skill/reference%3Bguide.md"));
+		expect(output).toContain("encoded semicolon resource");
+		expect(output).not.toContain("Note: interpreted as");
+	});
+
 	it("keeps the first custom directory on the bare name and namespaces the other", async () => {
 		const name = "same-name";
 		const first = path.join(root, "first");
