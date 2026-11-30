@@ -5,7 +5,7 @@ import * as ai from "@oh-my-pi/pi-ai";
 import { Effort } from "@oh-my-pi/pi-ai";
 import { cfgRetryFallbackChains, cfgRetryMaxRetries } from "@oh-my-pi/pi-coding-agent/session/settings";
 import { ToolError } from "@oh-my-pi/pi-coding-agent/tools/tool-errors";
-import { TempDir } from "@oh-my-pi/pi-utils";
+import { getAgentDir, TempDir } from "@oh-my-pi/pi-utils";
 import { $ } from "bun";
 import { cfgOffline } from "../../src/config/auxiliary-model-policy";
 import type { ModelRegistry } from "../../src/config/model-registry";
@@ -143,7 +143,7 @@ const calledEfforts = (spy: CompletionSpy) => spy.mock.calls.map(call => call[2]
 
 /** A user-tagged model agent, built the way `ModelMentionRegistry.sessionAgents()` builds one. */
 function taggedAgent(name: string, selector: string): AgentDefinition {
-	const task = getBundledAgent("task");
+	const task = getBundledAgent("task", getAgentDir());
 	if (!task) throw new Error("Bundled task agent is unavailable");
 	return { ...task, name, model: [selector], filePath: undefined };
 }

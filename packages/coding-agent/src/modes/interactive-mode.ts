@@ -81,8 +81,9 @@ import type {
 	SessionModeState,
 	ExtensionCustomFactory,
 } from "../extensibility/extensions/types";
+import { loadRoutines, type Routine, validateRoutineCommandNames } from "../extensibility/routines";
 import type { Skill } from "../extensibility/skills";
-import { type FileSlashCommand, loadSlashCommands } from "../extensibility/slash-commands";
+import { type FileSlashCommand, loadSlashCommands, parseFileSlashInvocation } from "../extensibility/slash-commands";
 import { rescopeSessionToCwd } from "../session/cwd-rescope";
 import { copyLocalArtifacts, type LocalProtocolOptions, resolveLocalRoot } from "../internal-urls";
 
@@ -297,6 +298,7 @@ import type {
 	InteractiveModeContext,
 	InteractiveModeInitOptions,
 	InteractiveSelectorDialogOptions,
+	NewVersionNotificationOptions,
 	RenderInitialMessagesOptions,
 	RenderSessionContextOptions,
 	ResumeSessionOptions,
@@ -366,6 +368,7 @@ import {
 	cfgTuiCodeFrame,
 	cfgTuiRenderEmbeds,
 	cfgTuiRenderSvg,
+	cfgTuiTextColors,
 	cfgTuiResizeScrollback,
 	cfgTuiScreen,
 	cfgTuiCopyOnSelect,
@@ -562,6 +565,7 @@ const cfgLiveUiSettings = combine({
 	"extensionRenderers.assistantText": cfgExtensionAssistantTextRenderers,
 	"extensionRenderers.transcriptPresenters": cfgExtensionTranscriptPresenters,
 	"tui.autoGraph": cfgTuiAutoGraph,
+	"tui.textColors": cfgTuiTextColors,
 	"tui.textSizing": cfgTuiTextSizing,
 	"tui.tight": cfgTuiTight,
 	"tui.hyperlinks": cfgTuiHyperlinks,
@@ -1362,6 +1366,7 @@ export class InteractiveMode implements InteractiveModeContext {
 	hookInput: OverlayHandle | undefined = undefined;
 	hookEditor: OverlayHandle | undefined = undefined;
 	fileSlashCommands: Set<string> = new Set();
+	routineSlashCommands: Set<string> = new Set();
 	skillCommands: Map<string, Skill> = new Map();
 	oauthManualInput: OAuthManualInputManager = new OAuthManualInputManager();
 	/** Owns hosting: manual `/collab`, `collab.autoStart`, and room rotation on session switch. */
@@ -2742,7 +2747,7 @@ export class InteractiveMode implements InteractiveModeContext {
 			for (const skill of this.session.skills) {
 				const name = `skill:${skill.name}`;
 				this.skillCommands.set(name, skill);
-				skillCommandList.push({ name, description: skill.description, ...icon });
+				skillCommandList.push({ name, description: skill.description, ...icon, argumentCompletionMode: "prompt" });
 			}
 		}
 		return [...builtinCommands, ...hookCommands, ...customCommands, ...skillCommandList];
@@ -2756,19 +2761,25 @@ export class InteractiveMode implements InteractiveModeContext {
 	/** Reload slash commands and autocomplete for `cwd`; `preloaded` reuses discovery the session already ran. */
 	async refreshSlashCommandState(cwd?: string, preloaded?: ReadonlyArray<FileSlashCommand>): Promise<void> {
 		const basePath = cwd ?? this.sessionManager.getCwd();
-		const fileCommands = preloaded
-			? [...preloaded]
-			: await loadSlashCommands({ cwd: basePath, extensionRoots: this.session.effectiveExtensionRoots });
-		this.session.setSlashCommands(fileCommands);
-		this.#rebuildSlashCommandAutocomplete(basePath);
+		// Session construction already discovered file commands for this workspace.
+		const [fileCommands, routines] = await Promise.all([
+			preloaded
+				? [...preloaded]
+				: loadSlashCommands({ cwd: basePath, extensionRoots: this.session.effectiveExtensionRoots }),
+			loadRoutines({ cwd: basePath }),
+		]);
+		this.#rebuildSlashCommandAutocomplete(basePath, { fileCommands, routines });
 	}
 
-	/** Rebuild slash-command autocomplete from the pending commands, file commands and prompt templates. */
-	#rebuildSlashCommandAutocomplete(basePath: string): void {
+	/** Rebuild autocomplete only after validating the complete command catalog. */
+	#rebuildSlashCommandAutocomplete(
+		basePath: string,
+		candidate?: { fileCommands: FileSlashCommand[]; routines: Routine[] },
+	): void {
 		if (currentTheme().symbols.preset !== this.#slashIconPreset)
 			this.#pendingSlashCommands = this.#buildPendingSlashCommands();
-		const fileCommands = this.session.slashCommands;
-		this.fileSlashCommands = new Set(fileCommands.map(cmd => cmd.name));
+		const fileCommands = candidate?.fileCommands ?? this.session.slashCommands;
+		const routines = candidate?.routines ?? this.session.routines;
 		const promptIcon = slashIconFields("prompt");
 		const fileSlashCommands: SlashCommand[] = fileCommands.map(cmd => {
 			const argumentHint = cmd.argumentHint ? replaceTabs(cmd.argumentHint).replace(/[\r\n]+/g, " ") : undefined;
@@ -2778,18 +2789,34 @@ export class InteractiveMode implements InteractiveModeContext {
 				...promptIcon,
 				argumentHint,
 				getInlineHint: argumentHint ? buildStaticInlineHint(argumentHint) : undefined,
+				argumentCompletionMode: "prompt",
 			};
 		});
 		// Commands and aliases resolve before template expansion: skip templates any command token shadows.
 		const commands = [...this.#pendingSlashCommands, ...fileSlashCommands];
 		const reservedNames = new Set(commands.flatMap(command => [command.name, ...(command.aliases ?? [])]));
+		const routineNames = validateRoutineCommandNames(routines, reservedNames);
+		if (candidate) this.session.setCommandCatalog(candidate.fileCommands, candidate.routines);
+		this.fileSlashCommands = new Set(fileCommands.map(cmd => cmd.name));
+		this.routineSlashCommands = routineNames;
+		for (const { name, description } of routines) {
+			commands.push({ name, description, argumentCompletionMode: "prompt" });
+			reservedNames.add(name);
+		}
 		const promptTemplateCommands: SlashCommand[] = this.session.promptTemplates
 			.filter(template => !reservedNames.has(template.name))
-			.map(template => ({ name: template.name, description: template.description, ...promptIcon }));
-		this.#baseAutocompleteProvider = this.#inputController.createAutocompleteProvider(
-			[...commands, ...promptTemplateCommands],
-			basePath,
-		);
+			.map(template => ({
+				name: template.name,
+				description: template.description,
+				...promptIcon,
+				argumentCompletionMode: "prompt",
+			}));
+		const autocompleteCommands = [...commands, ...promptTemplateCommands].map(command => ({
+			...command,
+			icon: undefined,
+			iconName: undefined,
+		}));
+		this.#baseAutocompleteProvider = this.#inputController.createAutocompleteProvider(autocompleteCommands, basePath);
 		this.#applyAutocompleteProvider();
 	}
 
@@ -3499,8 +3526,15 @@ export class InteractiveMode implements InteractiveModeContext {
 		}
 		this.#pendingSubmittedInput = submission;
 		this.#pendingSubmissionPreservesDraft = options?.preserveDraft === true;
-		// Known `/skill:` text dispatches as a custom message with its own canonical row: no optimistic user row.
-		if (!submission.customType && !isKnownSkillCommand(this, submission.text, submission.richText)) {
+		// Skills publish a custom canonical row; file commands publish confirmed
+		// provenance and styling. Wait for those rows instead of retiring an
+		// unstyled optimistic row that immutable tmux history cannot replace.
+		const fileInvocation = parseFileSlashInvocation(submission.text);
+		if (
+			!submission.customType &&
+			!isKnownSkillCommand(this, submission.text, submission.richText) &&
+			!(fileInvocation && this.fileSlashCommands.has(fileInvocation.name))
+		) {
 			this.#resetGoalContinuationSuppression();
 			const preview = obfuscateRichText(submission.richText ?? submission.text, this.session.obfuscator);
 			const display = richTextToPlainCopy(preview);
@@ -3637,6 +3671,7 @@ export class InteractiveMode implements InteractiveModeContext {
 			mermaid: cfgTuiRenderMermaid.get(this.settings),
 			linkUrls: cfgTuiShowLinkUrl.get(this.settings),
 			codeFrame: cfgTuiCodeFrame.get(this.settings),
+			textColors: cfgTuiTextColors.get(this.settings),
 		});
 	}
 
@@ -3723,6 +3758,7 @@ export class InteractiveMode implements InteractiveModeContext {
 				"tui.showLinkUrl",
 				"tui.renderMermaid",
 				"tui.codeFrame",
+				"tui.textColors",
 				"tui.renderSvg",
 				"tui.renderEmbeds",
 			)
@@ -7188,8 +7224,8 @@ export class InteractiveMode implements InteractiveModeContext {
 		this.#working.applyPending();
 	}
 
-	showNewVersionNotification(newVersion: string): void {
-		this.#uiHelpers.showNewVersionNotification(newVersion);
+	showNewVersionNotification(newVersion: string, options?: NewVersionNotificationOptions): void {
+		this.#uiHelpers.showNewVersionNotification(newVersion, options);
 	}
 
 	/** Show (or with `null`, clear) background auto-update progress after the welcome banner's version. */
@@ -7467,8 +7503,8 @@ export class InteractiveMode implements InteractiveModeContext {
 		return this.#btwController.withSessionMove(operation);
 	}
 
-	handleRenameCommand(title: string): Promise<void> {
-		return this.#commandController.handleRenameCommand(title);
+	handleRenameCommand(title: string, generated?: boolean): Promise<void> {
+		return this.#commandController.handleRenameCommand(title, generated);
 	}
 
 	handleMemoryCommand(text: string): Promise<void> {

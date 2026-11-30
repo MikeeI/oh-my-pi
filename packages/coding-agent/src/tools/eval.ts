@@ -30,6 +30,7 @@ import {
 import evalDescription from "../prompts/tools/eval.md" with { type: "text" };
 import evalLogOmittedNotice from "../prompts/tools/eval-log-omitted.md" with { type: "text" };
 import { type EvalToolDescriptionOptions, evalTemplateContext, getEvalDocTopics } from "./eval-doc-topics";
+import { resolveUserToolPromptSource } from "../prompts/tool-prompt-source";
 import {
 	DEFAULT_MAX_BYTES,
 	findColumnCapped,
@@ -141,7 +142,14 @@ export function getEvalToolDescription(options: EvalToolDescriptionOptions = {})
 		(firstCall ? firstCallPreludes : preludes).push({ name: prelude.name, summary });
 	}
 	const inlineTopics = options.inlineTopics ? Object.values(getEvalDocTopics(options)) : [];
-	const description = prompt.doc(evalDescription, {
+	const source = options.agentDir
+		? resolveUserToolPromptSource({
+				agentDir: options.agentDir,
+				toolName: "eval",
+				bundledSource: evalDescription,
+			})
+		: evalDescription;
+	const description = prompt.doc(source, {
 		...evalTemplateContext(options),
 		preludes,
 		firstCallPreludes: firstCallPreludes.length > 0 ? firstCallPreludes : undefined,
@@ -149,7 +157,11 @@ export function getEvalToolDescription(options: EvalToolDescriptionOptions = {})
 		inlinePreludes,
 		inlineTopics: inlineTopics.length > 0,
 	});
-	for (const topic of inlineTopics) description.block("inlineTopics").append(topic);
+	// Selected templates can omit built-in guidance; never force an absent anchor into an override.
+	if (inlineTopics.length > 0 && description.template.blocks.has("inlineTopics")) {
+		const anchor = description.block("inlineTopics");
+		for (const topic of inlineTopics) anchor.append(topic);
+	}
 	return description.render();
 }
 
@@ -275,6 +287,7 @@ export class EvalTool implements AgentTool<typeof evalSchema> {
 				? getPerCallModelAdvertisement(session.settings, session.getActiveModel?.(), session.modelRegistry)
 				: undefined);
 		return {
+			agentDir: session.settings.getAgentDir(),
 			py: backends.python,
 			js: backends.js,
 			spawns: depthAllowsSpawning ? (session.getSessionSpawns?.() ?? "*") : false,
