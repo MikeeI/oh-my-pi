@@ -110,7 +110,13 @@ describe("dispatchRpcSkillPrompt", () => {
 		} = {},
 	) {
 		const results = new RpcPromptResults(
-			{ isRunActive: false, isStreaming: false, hasAdmittedSubmission: false, queuedMessageCount: 0 },
+			{
+				isRunActive: false,
+				isStreaming: false,
+				isRunningRoutine: false,
+				hasAdmittedSubmission: false,
+				queuedMessageCount: 0,
+			},
 			frame => options.frames?.push(frame),
 		);
 		return dispatchRpcSkillPrompt({

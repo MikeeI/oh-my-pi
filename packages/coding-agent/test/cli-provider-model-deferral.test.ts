@@ -97,19 +97,18 @@ test("print-mode suggestions for a provider-qualified miss never list other prov
 	expect(stderr).not.toContain("openai/");
 }, 60_000);
 
-test("print mode warns on stderr naming a stale configured default and its replacement", async () => {
+test("print mode rejects a stale configured default instead of changing models", async () => {
 	using home = TempDir.createSync("@pi-cli-stale-default-");
 	await Bun.write(
 		home.join(".omp", "agent", "config.yml"),
 		"modelRoles:\n  default: anthropic/claude-sonnet-9-9\nretry:\n  enabled: false\n",
 	);
-	// The fallback model's request fails at the dead proxy; stop the run once the warning is out.
+	// The dead proxy prevents accidental network calls if startup selects another model.
 	const proc = spawnPrintCli(home.path(), ["hi"], { ANTHROPIC_API_KEY: "test-key" });
-	const warning = "Default model anthropic/claude-sonnet-9-9 not found. Using anthropic/";
-	const stderr = await readUntil(proc.stderr, warning);
-	proc.kill();
-	await proc.exited;
-	expect(stderr).toContain(warning);
+	const [exitCode, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()]);
+	expect(exitCode).toBe(1);
+	expect(stderr).toContain('Configured default model "anthropic/claude-sonnet-9-9" could not be resolved');
+	expect(stderr).not.toContain("Using anthropic/");
 }, 60_000);
 
 /** Closed local port: every request through it is refused at once. */
@@ -148,21 +147,4 @@ function spawnPrintCli(home: string, args: string[], env: Record<string, string>
 			stderr: "pipe",
 		},
 	);
-}
-
-/** Stderr read until it contains `needle`, or all of it once the stream ends without it. */
-async function readUntil(stream: ReadableStream<Uint8Array>, needle: string): Promise<string> {
-	const reader = stream.getReader();
-	const decoder = new TextDecoder();
-	let text = "";
-	try {
-		while (!text.includes(needle)) {
-			const { value, done } = await reader.read();
-			if (done) break;
-			text += decoder.decode(value, { stream: true });
-		}
-	} finally {
-		reader.releaseLock();
-	}
-	return text;
 }

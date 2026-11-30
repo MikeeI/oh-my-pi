@@ -279,6 +279,7 @@ describe("AgentSession refreshMCPTools rebuild skipping", () => {
 	it("rebuilds only when the rendered tool signature changes", async () => {
 		const instructions = new Map([["nucleus", "v1 instructions"]]);
 		const { session, rebuilds } = newSession({ getMcpServerInstructions: () => instructions });
+		const initialPrompt = session.getSystemPromptResult();
 		const expectRebuilds = async (count: number, run: Promise<void>) => {
 			await run;
 			expect(rebuilds()).toBe(count);
@@ -286,7 +287,11 @@ describe("AgentSession refreshMCPTools rebuild skipping", () => {
 		const refresh = (...tools: CustomTool[]) => session.refreshMCPTools(tools);
 		const wired = (customWireName: string) => ({ ...mcp("search"), customWireName });
 		await expectRebuilds(1, refresh(SEARCH));
+		const refreshedPrompt = session.getSystemPromptResult();
+		expect(refreshedPrompt.systemPrompt).toEqual(["tools:read,mcp__nucleus_search"]);
+		expect(refreshedPrompt).not.toBe(initialPrompt);
 		await expectRebuilds(1, refresh(mcp("search")));
+		expect(session.getSystemPromptResult()).toBe(refreshedPrompt);
 		await expectRebuilds(2, refresh(mcp("a"), mcp("b")));
 		// Non-built-in tools present in name order, so arrival order cannot reach the prompt.
 		const prompt = session.systemPrompt;

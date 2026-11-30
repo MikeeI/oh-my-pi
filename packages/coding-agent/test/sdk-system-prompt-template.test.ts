@@ -15,7 +15,7 @@ let kit: LeanSessionKit;
 const originalAgentDir = getAgentDir();
 beforeEach(() => {
 	kit = new LeanSessionKit("@omp-sdk-system-prompt-template-", { keys: ["openai"] });
-	// User-level SYSTEM.md / SYSTEM_TEMPLATE.md come from the global agent dir and outrank the templates under test.
+	// Isolate the user-level prompt sources so the project source controls each assertion.
 	setAgentDir(kit.dir.join("global-agent"));
 });
 afterEach(async () => {
@@ -23,11 +23,8 @@ afterEach(async () => {
 	await kit[Symbol.asyncDispose]();
 });
 
-/** Starts a session in `<kit>/project`, whose project-level SYSTEM_TEMPLATE.md is `nativeTemplate`. */
-async function start(options: Partial<CreateAgentSessionOptions>, nativeTemplate?: string) {
+async function start(options: Partial<CreateAgentSessionOptions> = {}) {
 	const cwd = kit.dir.join("project");
-	if (nativeTemplate !== undefined)
-		await Bun.write(kit.dir.join("project", CONFIG_DIR_NAME, "SYSTEM_TEMPLATE.md"), nativeTemplate);
 	return kit.start({ cwd, agentDir: kit.dir.join("agent"), settings: Settings.isolated(), ...options });
 }
 
@@ -40,7 +37,8 @@ describe("SDK systemPrompt replacements", () => {
 			systemPrompt: ["sdk fixed block one", "sdk fixed block two"],
 		},
 	])("uses $lane native template without loading it", async ({ native, systemPrompt }) => {
-		const session = await start({ systemPrompt }, native);
+		await Bun.write(kit.dir.join("project", CONFIG_DIR_NAME, "SYSTEM.template.md"), native);
+		const session = await start({ systemPrompt });
 		expect(session.systemPrompt).toEqual([systemPrompt].flat());
 	});
 
@@ -52,30 +50,38 @@ describe("SDK systemPrompt replacements", () => {
 		},
 		{ systemPrompt: [], systemPromptTemplate: "", customSystemPrompt: "" },
 	])("rejects an explicit template combined with a literal (%#)", async options => {
-		await expect(start(options, MALFORMED)).rejects.toThrow(CONFLICT);
+		await expect(start(options)).rejects.toThrow(CONFLICT);
 	});
 
-	it("falls back to the bundled prompt for callbacks when the native template is malformed", async () => {
+	it("ignores the legacy filename when constructing the callback's bundled base", async () => {
+		await Bun.write(kit.dir.join("project", CONFIG_DIR_NAME, "SYSTEM_TEMPLATE.md"), MALFORMED);
 		let defaultPrompt: string[] = [];
-		const session = await start(
-			{
-				systemPrompt: prompt => {
-					defaultPrompt = prompt;
-					return "callback replacement";
-				},
+		const session = await start({
+			systemPrompt: prompt => {
+				defaultPrompt = prompt;
+				return "callback replacement";
 			},
-			MALFORMED,
-		);
+		});
 		expect(defaultPrompt.join("\n\n")).toContain("⁂ Tool Policy");
 		expect(session.systemPrompt).toEqual(["callback replacement"]);
 	});
 
+	it("reports an invalid canonical template when the callback needs to compose it", async () => {
+		const templatePath = kit.dir.join("project", CONFIG_DIR_NAME, "SYSTEM.template.md");
+		await Bun.write(templatePath, MALFORMED);
+		await expect(start({ systemPrompt: blocks => blocks, systemPromptTemplate: templatePath })).rejects.toThrow(
+			"SYSTEM.template.md",
+		);
+	});
+
 	it("applies task.eager to the main agent prompt only, never to subagents", async () => {
 		const render = async (taskDepth: number) => {
-			const session = await start(
-				{ systemPrompt: prompt => prompt, settings: Settings.isolated({ "task.eager": "always" }), taskDepth },
-				"{% if eagerTasks %}EAGER{% else %}MODEL_POLICY{% endif %}",
-			);
+			const session = await start({
+				systemPrompt: prompt => prompt,
+				systemPromptTemplate: "{% if eagerTasks %}EAGER{% else %}MODEL_POLICY{% endif %}",
+				settings: Settings.isolated({ "task.eager": "always" }),
+				taskDepth,
+			});
 			return session.systemPrompt.join("\n\n");
 		};
 		expect(await render(0)).toContain("EAGER");
@@ -85,13 +91,11 @@ describe("SDK systemPrompt replacements", () => {
 	});
 
 	it("attributes instruction files a prompt callback keeps while appending a block", async () => {
-		const session = await start(
-			{
-				systemPrompt: prompt => [...prompt, "Additional policy."],
-				contextFiles: [{ path: "/fixture/instructions.md", content: "Retained instruction" }],
-			},
-			"Fixture policy.",
-		);
+		const session = await start({
+			systemPromptTemplate: "Fixture policy.",
+			systemPrompt: prompt => [...prompt, "Additional policy."],
+			contextFiles: [{ path: "/fixture/instructions.md", content: "Retained instruction" }],
+		});
 		const data = buildSessionContextView(session);
 		expect(data.categories.find(category => category.id === "instruction-files")?.entries).toEqual([
 			expect.objectContaining({ text: expect.stringContaining("Retained instruction") }),

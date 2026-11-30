@@ -173,23 +173,14 @@ describe("buildWorkspaceTree", () => {
 		expect(tree.agentsMdFiles).toEqual(["src/AGENTS.md"]);
 	});
 
-	it("keeps aligned metadata and absolute mtimes stable in the workspace prompt", async () => {
+	it("keeps the workspace tree stable without metadata that belongs to directory listings", async () => {
 		using temp = TempDir.createSync("@workspace-tree-");
-		// Fixed past mtime (2025-01-02 03:04 UTC) so the absolute render is deterministic.
 		const fixed = Date.UTC(2025, 0, 2, 3, 4, 0) - BASE;
-		await seed(temp.path(), { "short.txt": fixed, "much-longer-name.txt": [fixed, "ten bytes!"] });
-
-		// Two builds of an unchanged tree must be byte-identical so the system-prompt prefix stays cacheable;
-		// a relative "ago" age would drift with the wall clock.
+		await seed(temp.path(), { "stable.txt": fixed });
 		const first = await buildWorkspaceTree(temp.path());
 		expect(first.rendered).toBe((await buildWorkspaceTree(temp.path())).rendered);
-		const lines = first.rendered.split("\n");
-		const shortLine = lines.find(line => line.includes("short.txt")) ?? "";
-		const longLine = lines.find(line => line.includes("much-longer-name.txt")) ?? "";
-		expect(shortLine).toMatch(/short\.txt\s+1B\s+2025-01-02 03:04$/u);
-		expect(longLine).toMatch(/much-longer-name\.txt\s+10B\s+2025-01-02 03:04$/u);
-		expect(shortLine.indexOf("1B")).toBe(longLine.indexOf("10B"));
-		expect(shortLine.indexOf("2025-01-02 03:04")).toBe(longLine.indexOf("2025-01-02 03:04"));
+		expect(first.rendered.split("\n").find(line => line.includes("stable.txt"))).toBe("  - stable.txt");
+		expect(first.rendered).not.toContain("2025-01-02 03:04");
 		expect(first.rendered).not.toContain("ago");
 	});
 
