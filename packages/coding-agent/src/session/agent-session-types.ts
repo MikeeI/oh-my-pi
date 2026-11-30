@@ -44,6 +44,7 @@ import type { MCPLoadResult, MCPManagerApi } from "../mcp";
 import type { CacheWarmer } from "./cache-warmer";
 import type { SentImages } from "./sent-images";
 import type { ContextUsage } from "../extensibility/extensions/types";
+import type { Routine } from "../extensibility/routines";
 import type { MCPEvalNamespaceCatalog } from "../mcp/eval-namespaces";
 import type { Skill, SkillWarning } from "../extensibility/skills";
 import type { InheritedContext } from "./agent-session-handle";
@@ -56,6 +57,7 @@ import type { ShellStream } from "../tools/shell-steps";
 import type { JobWidgetView } from "../tools/details/job-widget";
 import type { RichText, RichTextPart, ShellTrace } from "@oh-my-pi/pi-wire";
 import type { SystemPromptSources } from "./context-usage";
+import type { BuildSystemPromptResult } from "../system-prompt";
 import type { ToolSession } from "../tools";
 import type { ToolCommandState } from "../tools/tool-commands";
 import type { CodexAutoRedeemCoordinator } from "./codex-auto-reset";
@@ -318,6 +320,8 @@ export interface AgentSessionConfig {
 	promptTemplates?: PromptTemplate[];
 	/** File-based slash commands for expansion. */
 	slashCommands?: FileSlashCommand[];
+	/** User-defined routines for slash-style sequential execution. */
+	routines?: Routine[];
 	/** Extension runner created with wrapped tools. */
 	extensionRunner?: ExtensionRunner;
 	/**
@@ -461,6 +465,8 @@ export interface AgentSessionConfig {
 	modelInstructions?: (model: Model) => readonly ModelInstruction[];
 	/** Sources of the initial base prompt, as returned by `buildSystemPrompt`. */
 	systemPromptSources?: SystemPromptSources;
+	/** Initial structured prompt build retained for live inspection. */
+	initialSystemPromptResult?: BuildSystemPromptResult;
 	/** Tools mounted as bash commands, for `/tools` display. */
 	getToolCommandEntries?: () => Array<{ name: string; summary: string }>;
 	/** Tool command presentation state backed by the canonical tool map. */

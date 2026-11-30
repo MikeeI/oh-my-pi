@@ -358,18 +358,18 @@ function promptFace(
 			),
 		};
 	}
+	// A file-command prompt shows (and copies) its typed invocation; the model still got the expanded body.
+	const command = Boolean(message.commandInvocation);
 	const images = imageContent(message.content);
 	let skillPaths: Map<string, string | undefined> | undefined;
-	const richText =
-		message.richText ??
-		legacyTextToRichText(textContent(message.content), {
-			keepMath: true,
-			skillPath(name) {
-				const path = env.skillPath(name);
-				(skillPaths ??= new Map()).set(name, path);
-				return path;
-			},
-		});
+	const skillPath = (name: string): string | undefined => {
+		const path = env.skillPath(name);
+		(skillPaths ??= new Map()).set(name, path);
+		return path;
+	};
+	const richText = message.commandInvocation
+		? legacyTextToRichText(message.commandInvocation, { keepMath: true, skillPath })
+		: (message.richText ?? legacyTextToRichText(textContent(message.content), { keepMath: true, skillPath }));
 	if (richText.length === 0 && images.length === 0) return undefined;
 	const imageLinks = options?.imageLinks ?? env.imageLinks(message, images);
 	const audioFiles =
@@ -392,6 +392,7 @@ function promptFace(
 					showImages: env.showImages,
 					synthetic,
 					liveSteered,
+					command,
 					timestamp: message.timestamp,
 					hour12: env.hour12,
 					reaction,

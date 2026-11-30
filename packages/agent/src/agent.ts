@@ -39,8 +39,10 @@ import {
 	createSyntheticToolResultMessage,
 	lastContextMessage,
 	type NormalizeToolsOptions,
+	type PreparedProviderCall,
 	normalizeMessagesForProvider,
 	normalizeTools,
+	prepareProviderCall,
 	resolveOwnedDialectFromEnv,
 	steeringQueueState,
 	unpairedToolCallTail,
@@ -161,7 +163,7 @@ export interface AgentOptions extends AgentToolCallingOptions {
 	 * Optional transform applied after provider context assembly and before
 	 * telemetry capture/provider send.
 	 */
-	transformProviderContext?: (context: Context, model: Model, signal?: AbortSignal) => Context | Promise<Context>;
+	transformProviderContext?: AgentLoopConfig["transformProviderContext"];
 
 	/**
 	 * The transform for requests built outside the loop ({@link Agent.buildSideRequestContext}), where
@@ -440,7 +442,7 @@ export class Agent {
 	#detachController?: AbortController;
 	#convertToLlm: AgentLoopConfig["convertToLlm"];
 	#transformContext?: (messages: AgentMessage[], signal?: AbortSignal) => Promise<AgentMessage[]>;
-	#transformProviderContext?: AgentOptions["transformProviderContext"];
+	#transformProviderContext?: AgentLoopConfig["transformProviderContext"];
 	#transformSideProviderContext?: AgentOptions["transformSideProviderContext"];
 	#sentToolDefinitions = new SentToolDefinitions();
 	#standbyTools: AgentTool[] = [];
@@ -1216,6 +1218,39 @@ export class Agent {
 			kimiApiFormat: this.#kimiApiFormat,
 			textToolCalls: this.state.model !== undefined && this.allowsTextToolCalls(this.state.model),
 		};
+	}
+
+	/**
+	 * Prepare a configured main-loop request without dispatching or committing request-history state.
+	 * Side channels intentionally omit in-band tool markup; inspection must use the main-loop preparation owner.
+	 */
+	async prepareModelCall(messages: AgentMessage[], systemPrompt: string[]): Promise<PreparedProviderCall> {
+		const model = this.#state.model;
+		if (!model) throw new Error("No active model on agent");
+		// Append-only synchronization, sent-definition recording, and turn hooks belong only to a real dispatch.
+		// A disposable definition record still declares standby tools the way the first real request does.
+		return prepareProviderCall(
+			{
+				systemPrompt,
+				messages: [...messages],
+				tools: this.#toolsForModel(model),
+				standbyTools: this.#standbyTools,
+			},
+			{
+				model,
+				sentToolDefinitions: new SentToolDefinitions(),
+				convertToLlm: this.#convertToLlm,
+				transformContext: this.#transformContext,
+				transformProviderContext: this.#transformProviderContext
+					? (context, model, signal) => this.#transformProviderContext!(context, model, signal, true)
+					: undefined,
+				intentTracing: this.#intentTracing,
+				pruneToolDescriptions: this.#pruneToolDescriptions,
+				dialect: this.#dialect,
+				getDialect: this.#dialectResolver,
+			},
+			undefined,
+		);
 	}
 
 	/**

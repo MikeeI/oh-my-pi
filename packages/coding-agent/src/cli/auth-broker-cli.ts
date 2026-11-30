@@ -49,7 +49,6 @@ import { BROKER_CALLBACK_PORT_ENV, resolveCallbackPort } from "@oh-my-pi/pi-ai/r
 import { authPolicyFor, providerDeviceBound } from "@oh-my-pi/pi-catalog/compat/auth";
 import {
 	$which,
-	APP_NAME,
 	getAgentDbPath,
 	getConfigRootDir,
 	getProjectDir,
@@ -57,6 +56,7 @@ import {
 	postmortem,
 	VERSION,
 } from "@oh-my-pi/pi-utils";
+import { APP_DISPLAY_NAME as APP_NAME } from "../app-version";
 import chalk from "@oh-my-pi/pi-utils/chalk";
 import { setTransports as setLoggerTransports } from "@oh-my-pi/pi-utils/logger";
 import { $ } from "bun";
@@ -249,7 +249,9 @@ async function runServe(flags: AuthBrokerCommandArgs["flags"]): Promise<void> {
 
 async function runLogin(flags: AuthBrokerCommandArgs["flags"]): Promise<void> {
 	if (flags.via && !flags.provider) {
-		throw new Error("Usage: omp auth-broker login <provider> --via=user@host (provider required for remote login)");
+		throw new Error(
+			`Usage: ${APP_NAME} auth-broker login <provider> --via=user@host (provider required for remote login)`,
+		);
 	}
 	if (flags.via && flags.extensions?.length) {
 		throw new Error(
@@ -533,7 +535,9 @@ function describeImportEntry(entry: ImportPlanEntry): string {
 async function runImport(flags: AuthBrokerCommandArgs["flags"]): Promise<void> {
 	const target = flags.source;
 	if (!target) {
-		throw new Error("Usage: omp auth-broker import <file|dir> [--provider=<id>] [--include-disabled] [--dry-run]");
+		throw new Error(
+			`Usage: ${APP_NAME} auth-broker import <file|dir> [--provider=<id>] [--include-disabled] [--dry-run]`,
+		);
 	}
 	const resolvedTarget = path.resolve(target.startsWith("~") ? target.replace(/^~/, os.homedir()) : target);
 	const { entries, skipped } = await loadImportPlan(resolvedTarget, flags.provider, flags.includeDisabled === true);
@@ -901,7 +905,7 @@ async function runMigrate(flags: AuthBrokerCommandArgs["flags"]): Promise<void> 
 	}
 	if (flags.fromLocal !== true) {
 		throw new Error(
-			"`omp auth-broker migrate` requires an explicit source. Pass `--from-local` to migrate from the local SQLite store and env vars.",
+			`\`${APP_NAME} auth-broker migrate\` requires an explicit source. Pass \`--from-local\` to migrate from the local SQLite store and env vars.`,
 		);
 	}
 

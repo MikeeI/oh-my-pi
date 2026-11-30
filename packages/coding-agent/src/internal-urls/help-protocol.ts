@@ -74,7 +74,10 @@ export class HelpProtocolHandler implements ProtocolHandler {
 		}
 		// A session without eval still serves the eval docs its assignments link.
 		if (name === "eval" && !tool) {
-			return getEvalDocTopics({ preludes: getEnabledEvalPreludes(session.getEvalPreludes?.() ?? []) });
+			return getEvalDocTopics({
+				agentDir: session.settings.getAgentDir(),
+				preludes: getEnabledEvalPreludes(session.getEvalPreludes?.() ?? []),
+			});
 		}
 		throw new ToolError(tool ? `Tool '${name}' has no doc topics.` : `No tool '${name}' in this session.`);
 	}

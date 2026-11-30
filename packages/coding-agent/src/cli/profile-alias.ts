@@ -1,7 +1,8 @@
 import * as os from "node:os";
 import * as path from "node:path";
-import { normalizeProfileName } from "@oh-my-pi/pi-utils/dirs";
+import { APP_NAME as UPSTREAM_APP_NAME, normalizeProfileName } from "@oh-my-pi/pi-utils/dirs";
 import { quotePosixArgument } from "../utils/shell-quote";
+import { APP_DISPLAY_NAME } from "../app-version";
 
 export type ProfileAliasShell = "bash" | "zsh" | "fish" | "powershell" | "pwsh";
 
@@ -40,7 +41,12 @@ export interface ProfileAliasInstallResult {
 	reloadedWith: string;
 }
 
-const DEFAULT_ALIAS_COMMAND: ProfileAliasCommand = { display: "omp", posix: "omp", fish: "omp", powerShell: "omp" };
+const DEFAULT_ALIAS_COMMAND: ProfileAliasCommand = {
+	display: APP_DISPLAY_NAME,
+	posix: APP_DISPLAY_NAME,
+	fish: APP_DISPLAY_NAME,
+	powerShell: APP_DISPLAY_NAME,
+};
 
 const ALIAS_NAME_RE = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
 
@@ -121,7 +127,7 @@ const SHELLS: Record<ProfileAliasShell, ShellSpec> = {
 				"omp-profiles.fish",
 			),
 		body: (aliasName, profile, command) => [
-			`function ${aliasName} --wraps omp --description 'OMP profile ${profile}'`,
+			`function ${aliasName} --wraps ${APP_DISPLAY_NAME} --description 'OMP profile ${profile}'`,
 			`    command ${command.fish} --profile=${profile} $argv`,
 			"end",
 		],
@@ -153,7 +159,9 @@ function validateAliasName(aliasName: string, shell: ProfileAliasShell): string 
 		throw new Error(`Invalid alias "${aliasName}". Alias names must match ${ALIAS_NAME_RE.source}.`);
 	}
 	const lower = normalized.toLowerCase();
-	if (lower === "omp") throw new Error('Invalid alias "omp". Refusing to shadow the base omp command.');
+	if (lower === APP_DISPLAY_NAME.toLowerCase() || lower === UPSTREAM_APP_NAME.toLowerCase()) {
+		throw new Error(`Invalid alias "${normalized}". Refusing to shadow the base ${lower} command.`);
+	}
 	if (SHELLS[shell].reserved.has(lower)) {
 		throw new Error(`Invalid alias "${aliasName}". Refusing to create a ${shell} reserved word.`);
 	}

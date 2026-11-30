@@ -13,12 +13,11 @@ import { mockDiscovery, taskSession } from "../helpers/Ucodingagen10";
 let taskSchemaSessionIndex = 0;
 
 function createSession(settings?: Record<string, unknown>) {
-	return taskSession(
-		{ "task.isolation.enabled": false, "task.batch": false, ...settings },
-		{
-			cwd: `/tmp/task-schema-${taskSchemaSessionIndex++}`,
-		},
-	);
+	const cwd = `/tmp/task-schema-${process.pid}-${taskSchemaSessionIndex++}`;
+	const session = taskSession({ "task.isolation.enabled": false, "task.batch": false, ...settings }, { cwd });
+	// These assertions exercise the bundled schema, not the operator's profile prompt.
+	Object.defineProperty(session.settings, "getAgentDir", { value: () => cwd });
+	return session;
 }
 
 function toolFor(settings?: Record<string, unknown>) {

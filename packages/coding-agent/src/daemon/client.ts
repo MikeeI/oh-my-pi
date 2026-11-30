@@ -25,6 +25,7 @@ import {
 } from "@oh-my-pi/pi-utils";
 import { getDotenvProjectDir } from "@oh-my-pi/pi-utils/dotenv-pin";
 import { withoutBashSession } from "../exec/session-processes";
+import { APP_DISPLAY_NAME } from "../app-version";
 import { resolveCliEntryCmd, resolveWorkerSpawnCmd } from "../subprocess/worker-client";
 import { daemonBuildId } from "./build";
 import { claimDaemonLaunch, liveHandover, noteLaunchedDaemon, startingDaemon } from "./launch";
@@ -269,7 +270,7 @@ function unreachableError(lastError: Error | undefined, startingPid: number | un
 			(startingPid === undefined
 				? ""
 				: `Process ${startingPid} was launched but has not started; no other is launched until it exits. `) +
-			"Run `omp --smoke-test` to verify daemon startup, or `omp ps` to inspect it.",
+			`Run \`${APP_DISPLAY_NAME} --smoke-test\` to verify daemon startup, or \`${APP_DISPLAY_NAME} ps\` to inspect it.`,
 	);
 }
 

@@ -2376,14 +2376,44 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 		// Without the bus no subagent command can reach the tan.
 		runTanCommand: subagentEventBus !== undefined,
 	};
-	const getAvailableCommands = async () => buildAvailableSlashCommands(session, hostFeatures);
+	let availableCommands = await buildAvailableSlashCommands(session, hostFeatures);
+	let commandRegistryChange: Promise<unknown> = Promise.resolve();
+	let pluginReloadInProgress = false;
 	const emitAvailableCommandsUpdate = async () => {
-		output({ type: "available_commands_update", commands: await getAvailableCommands() });
+		const commands = await buildAvailableSlashCommands(session, hostFeatures);
+		availableCommands = commands;
+		output({ type: "available_commands_update", commands });
 	};
+	const serializeCommandRegistryChange = <T>(change: () => Promise<T>): Promise<T> => {
+		const pending = commandRegistryChange.then(change);
+		// The caller observes rejection; a rejected candidate must not poison
+		// later reloads or replace the last successfully advertised registry.
+		commandRegistryChange = pending.catch(() => undefined);
+		return pending;
+	};
+	const refreshCommands = () => serializeCommandRegistryChange(emitAvailableCommandsUpdate);
+	const reloadPlugins = (restartExtensions?: boolean) =>
+		serializeCommandRegistryChange(async () => {
+			pluginReloadInProgress = true;
+			try {
+				return await session.reloadSources(restartExtensions, { refreshCommands: emitAvailableCommandsUpdate });
+			} finally {
+				pluginReloadInProgress = false;
+			}
+		});
 	session.subscribeCommandMetadataChanged(() => {
-		void emitAvailableCommandsUpdate();
+		// refreshSkills emits metadata before the reload candidate is validated.
+		// The explicit reload owns that notification and its failure response.
+		if (pluginReloadInProgress) return;
+		shutdownCoordinator.track(
+			refreshCommands().catch(error => {
+				const message = toError(error).message;
+				logger.error("RPC command registry refresh failed", { error });
+				output({ type: "notice", level: "error", message, source: "commands" });
+			}),
+		);
 	});
-	await emitAvailableCommandsUpdate();
+	output({ type: "available_commands_update", commands: availableCommands });
 
 	const inputGate = new RpcUserInputGate();
 	// A pre-clear hook or queued admission can finish *during* reset (e.g. while session_clear
@@ -2473,9 +2503,8 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 							settings: session.settings,
 							cwd: session.sessionManager.getCwd(),
 							output: commandOutput => output({ type: "command_output", text: commandOutput }),
-							refreshCommands: emitAvailableCommandsUpdate,
-							reloadPlugins: restartExtensions =>
-								session.reloadSources(restartExtensions, { refreshCommands: emitAvailableCommandsUpdate }),
+							refreshCommands,
+							reloadPlugins,
 							mcpManager: options.mcpManager,
 							reconnectMcpServer: options.mcpManager
 								? async (mcpName, selected) => {
@@ -3041,7 +3070,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 				return setAskDialog(command);
 
 			case "get_available_commands": {
-				return success(id, "get_available_commands", { commands: await getAvailableCommands() });
+				return success(id, "get_available_commands", { commands: availableCommands });
 			}
 
 			case "get_entries": {

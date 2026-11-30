@@ -13,6 +13,28 @@ import { HttpSession } from "./http-session";
 /** Default cookie jar for reads without an explicit session or transport. */
 export const sharedHttpSession = new HttpSession((input, init) => fetch(input, init));
 
+// Chrome Stable: https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json
+// Googlebot Smartphone: https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers
+const CHROME_MAJOR_VERSION = "158";
+const GOOGLEBOT_CHROME_VERSION = "158.0.8127.88";
+const CURL_VERSION = "8.23.0";
+
+/**
+ * MOMP-READ-USER-AGENTS: identities a URL read tries in turn when the caller names none.
+ * The native reader's own default leads with curl, which bot walls refuse most often.
+ */
+export const USER_AGENTS = [
+	`Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_MAJOR_VERSION}.0.0.0 Safari/537.36`,
+	`Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${GOOGLEBOT_CHROME_VERSION} Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)`,
+	`curl/${CURL_VERSION}`,
+];
+
+/**
+ * Page fetches whose identity the reader rotates on refusal. Each retries one 429 under its
+ * own identity first, so a transient throttle never discards an identity the site accepts.
+ */
+const PAGE_PURPOSES: Record<string, true> = { page: true, "ua-retry": true, refetch: true, refresh: true };
+
 interface ReadOptions extends ReaderOptions {
 	session?: HttpSession;
 	signal?: AbortSignal;
@@ -54,7 +76,7 @@ export async function readUrl(url: string, options: ReadOptions): Promise<ReadOu
 	const reader = new Reader({
 		...readerOptions,
 		browser: !fetchOverride && readerOptions.browser,
-		userAgents: userAgent === null ? readerOptions.userAgents : [userAgent],
+		userAgents: userAgent === null ? (readerOptions.userAgents ?? USER_AGENTS) : [userAgent],
 	});
 	let step = reader.open(url);
 	let source: ReaderResponse | undefined;
@@ -83,7 +105,7 @@ export async function readUrl(url: string, options: ReadOptions): Promise<ReadOu
 				body: initial ? (body ?? step.body) : step.body,
 				maxBytes: cap,
 				skipBody,
-				retry: step.retry,
+				retry: step.retry === "none" && step.purpose && PAGE_PURPOSES[step.purpose] ? "rate-limit" : step.retry,
 				timeoutMs,
 				signal,
 			});

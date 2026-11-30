@@ -42,6 +42,29 @@ it("readPipedInput reads redirected stdin when Bun reports isTTY as undefined", 
 	}
 });
 
+it("keeps the discovered template path unless a literal CLI override takes precedence", async () => {
+	const dir = await projectWith("SYSTEM.template.md", "Hello {{ model }}");
+	const authStorage = await AuthStorage.create(":memory:");
+	const build = (args: string[]) =>
+		buildSessionOptions(
+			parseArgs(["--cwd", dir, ...args]),
+			[],
+			SessionManager.inMemory(),
+			new ModelRegistry(authStorage),
+			Settings.isolated(),
+		);
+	try {
+		const discovered = await build([]);
+		expect(discovered.systemPromptTemplate).toBe(path.join(dir, ".omp", "SYSTEM.template.md"));
+		expect(discovered.systemPrompt).toBeUndefined();
+		const literal = await build(["--system-prompt", "inline literal"]);
+		expect(literal.systemPromptTemplate).toBeUndefined();
+		expect(typeof literal.systemPrompt === "function" && literal.systemPrompt([])).toEqual(["inline literal"]);
+	} finally {
+		authStorage.close();
+	}
+});
+
 function createMode(options: { pendingStart?: boolean; skillCommands?: Map<string, Skill>; loopPrompt?: string } = {}) {
 	return {
 		markPendingSubmissionStarted: vi.fn(() => options.pendingStart ?? true),

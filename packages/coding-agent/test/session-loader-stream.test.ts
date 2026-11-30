@@ -242,6 +242,27 @@ describe("visitEntriesFromFile", () => {
 	});
 });
 
+describe("streamed JSONL resume offsets", () => {
+	it("resumes unfinished JSON after invalid UTF-8 bytes at the exact byte offset", async () => {
+		// Re-encoding U+FFFD to locate the unfinished tail would overcount each invalid raw byte.
+		const content = Buffer.concat([
+			Buffer.from(`${HEADER_LINE}\n{"type":"message","id":"split","note":"bad`),
+			Buffer.from([0xff, 0xfe]),
+			Buffer.from(
+				`"\n${" ".repeat(512 * 1024)}\n,"parentId":"s1","timestamp":"${ISO}","message":{"role":"user","content":"continued","timestamp":0}}\n`,
+			),
+			Buffer.from(`${msg("tail", "split", "after")}\n`),
+		]);
+		const file = writeTemp("");
+		fs.writeFileSync(file, content);
+		const loaded = await sessionLoader.loadEntriesFromFileStream(file);
+		const reference = sessionLoader.parseSessionContent(content.toString("utf8"));
+		expect(ids(loaded.entries)).toEqual(["s1", "split", "tail"]);
+		expect(loaded.entries).toEqual(reference.entries);
+		expect(loaded.malformedRecords).toBe(0);
+	});
+});
+
 describe("readSessionHeaderId", () => {
 	const wideCwd = `/${"d".repeat(40 * 1024)}`;
 	const trailing = `${msg("m1", "s1", "x".repeat(64 * 1024))}\n`;

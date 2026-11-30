@@ -8,6 +8,7 @@ import type { ExtensionActions, LoadExtensionsResult } from "@oh-my-pi/pi-coding
 import { AgentLifecycleManager } from "@oh-my-pi/pi-coding-agent/registry/agent-lifecycle";
 import { AgentRegistry } from "@oh-my-pi/pi-coding-agent/registry/agent-registry";
 import * as sdkModule from "@oh-my-pi/pi-coding-agent/sdk";
+import type { CreateAgentSessionOptions } from "@oh-my-pi/pi-coding-agent/sdk";
 import type { AgentSession, AgentSessionEvent, PromptOptions } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import type { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
 import {
@@ -141,10 +142,13 @@ async function followUp(id: string, session?: AgentSession, extra: object = {}) 
 	}
 }
 
-function systemPromptOf(opts: { systemPrompt?: unknown } | undefined, base: string[]): string[] {
-	const builder = opts?.systemPrompt;
-	if (typeof builder !== "function") throw new Error("Expected system prompt builder");
-	return builder(base);
+function systemPromptOf(
+	opts: Pick<CreateAgentSessionOptions, "systemPromptTransform"> | undefined,
+	base: string[],
+): string[] {
+	const transform = opts?.systemPromptTransform;
+	if (!transform) throw new Error("Expected system prompt transform");
+	return transform({ systemPrompt: base, dynamicParts: [], toolCommandCatalogNames: [] }).systemPrompt;
 }
 
 /** Pool-contract trackers: `isStreaming` stays true until `waitForIdle` runs `streamingUntilWait` times. */

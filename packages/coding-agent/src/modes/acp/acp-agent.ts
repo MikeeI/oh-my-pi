@@ -1577,8 +1577,13 @@ export class AcpAgent implements Agent {
 			refreshCommands: () => this.#trackCommandDelivery(promptTurn, () => this.#emitAvailableCommandsUpdate(record)),
 			reloadPlugins: restartExtensions =>
 				record.session.reloadSources(restartExtensions && record.extensionsConfigured, {
-					refreshCommands: () =>
-						this.#trackCommandDelivery(promptTurn, () => this.#emitAvailableCommandsUpdate(record)),
+					refreshCommands: async () => {
+						// Build outside the delivery: a rejected catalog must fail the reload, not one update.
+						const availableCommands = await this.#buildAvailableCommands(record.session);
+						await this.#trackCommandDelivery(promptTurn, () =>
+							this.#emitAvailableCommandsUpdate(record, availableCommands),
+						);
+					},
 				}),
 			// `/mcp reauth` writes config-file credentials: reconnect the live
 			// manager's entry (with its client-supplied auth surface cleared, a
@@ -3321,12 +3326,15 @@ export class AcpAgent implements Agent {
 		);
 	}
 
-	async #emitAvailableCommandsUpdate(record: ManagedSessionRecord): Promise<void> {
+	async #emitAvailableCommandsUpdate(
+		record: ManagedSessionRecord,
+		availableCommands?: AvailableCommand[],
+	): Promise<void> {
 		await this.#connection.sessionUpdate({
 			sessionId: record.protocolSessionId,
 			update: {
 				sessionUpdate: "available_commands_update",
-				availableCommands: await this.#buildAvailableCommands(record.session),
+				availableCommands: availableCommands ?? (await this.#buildAvailableCommands(record.session)),
 			},
 		});
 	}

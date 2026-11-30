@@ -9,6 +9,7 @@
  * - `[label](url)`: a link.
  */
 import { formatKey, formatKeys, formatKeyTwice, type KeyStyle } from "@oh-my-pi/pi-tui/theme/keys";
+import { APP_DISPLAY_NAME } from "../../app-version";
 import type { TspSpan, TspText } from "@oh-my-pi/pi-wire";
 import tipsText from "./tips.txt" with { type: "text" };
 
@@ -16,6 +17,8 @@ const NO_TERN = /^\[NO-TERN\]\s*/;
 const NEW = /\s*\[NEW\]\s*$/;
 /** Pick weight of a `[NEW]` tip; others weigh 1. */
 const NEW_WEIGHT = 4;
+/** Only inline CLI invocations are host-branded; prose and links retain their upstream spelling. */
+const TIP_SELF_INVOCATION = /`omp(?=\s|`)/g;
 
 const LINES: readonly string[] = tipsText
 	.split("\n")
@@ -28,17 +31,24 @@ export function welcomeTip(options: {
 	readonly tipRoll: number;
 	readonly preset: string;
 	readonly tern: boolean;
+	/** Executable name inline CLI invocations are branded with (default: the running package's). */
+	readonly appName?: string;
 }): string | undefined {
 	if (options.preset === "unicode" && options.nagRoll < 0.1) return "Please use nerdfont 😭.";
 	// Tern pitches are dropped under Tern and unmarked otherwise.
 	const tips = options.tern ? LINES.filter(line => !NO_TERN.test(line)) : LINES.map(line => line.replace(NO_TERN, ""));
 	const weights = tips.map(tip => (NEW.test(tip) ? NEW_WEIGHT : 1));
 	let left = options.tipRoll * weights.reduce((sum, weight) => sum + weight, 0);
+	let tip = tips.at(-1);
 	for (let i = 0; i < tips.length; i++) {
 		left -= weights[i]!;
-		if (left < 0) return tips[i];
+		if (left < 0) {
+			tip = tips[i];
+			break;
+		}
 	}
-	return tips.at(-1);
+	const appName = options.appName ?? APP_DISPLAY_NAME;
+	return tip ? tip.replace(TIP_SELF_INVOCATION, () => `\`${appName}`) : undefined;
 }
 
 /** Whether `tip` ends in the `[NEW]` marker. */
