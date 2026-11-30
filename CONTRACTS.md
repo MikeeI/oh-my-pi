@@ -60,7 +60,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v19.4.0 uses Jinja for bundled, discovered, explicit, and per-model prompt templates.
 - Required action: select it only when no raw or template source controls block 0, so it never weakens mandatory MOMP templates.
 - Owner: `src/system-prompt.ts#loadModelSystemPromptTemplate` keeps upstream's warn-and-fallback semantics for that file alone.
-- Proof: upstream `test/sdk-model-system-prompt-template.test.ts`.
+- Proof: `test/system-prompt-template.test.ts` and the per-model cases in `test/sdk-system-prompt-template.test.ts`.
 - Proof: `test/system-prompt-templates.test.ts`.
 - Proof: prompt-source cases in `test/acp-mcp-isolation.test.ts`.
 - Proof: `test/agent-session-tool-rebuild-skip.test.ts`.
@@ -1042,7 +1042,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: MOMP adds `src/modes/settings.ts#cfgTuiTextColors` at the upstream settings owner.
 - Owner: upstream `src/modes/interactive-mode.ts#syncTranscriptDisplaySettings` owns initial and live rendering configuration.
 - Owner: `src/system-prompt.ts` and `src/sdk.ts` own render inputs and session-scoped prompt rebuilds.
-- Owner: project-settings `SYSTEM.template.md` owns guidance inside `{{#if textColors}}`.
+- Owner: project-settings `SYSTEM.template.md` owns guidance inside `{% if textColors %}`.
 - Reason: upstream treats `<span>` as zero-width structure and has no opt-in foreground-span or model-guidance contract.
 - Coverage: upstream v19.2.1 replaces the component Markdown renderer with Tern's `packages/tui/src/text/markdown/` renderer; MOMP re-implemented span scopes in its inline renderer.
 - Verification gap: native (TSP) hosts render Markdown themselves and do not yet draw span colors.
