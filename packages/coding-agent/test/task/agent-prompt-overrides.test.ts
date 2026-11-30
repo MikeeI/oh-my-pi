@@ -52,7 +52,7 @@ describe("profile-scoped agent prompts", () => {
 		await Bun.write(bodyPath, "Shared profile worker.");
 		await Bun.write(
 			temp.join("prompts", "agents", "frontmatter.md"),
-			"---\nname: {{name}}\ndescription: Profile {{name}}\nmodel: {{jsonStringify model}}\n---\n{{body}}",
+			"---\nname: {{ name }}\ndescription: Profile {{ name }}\nmodel: {{ model | tojson }}\n---\n{{ body }}",
 		);
 		const agents = loadBundledAgents(temp.path());
 		const task = agents.find(agent => agent.name === "task");
