@@ -113,10 +113,11 @@ describe("countTokens", () => {
 		expect(tokenizer.countTokens("hello world", "approximate")).toBe(3);
 		expect(tokenizer.countTokens("hello world", "upperbound")).toBe(11);
 		expect(tokenizer.countTokens("hello world", "strict")).toBe(2);
+		expect(tokenizer.countTokensExact("hello world")).toBe(2);
 	});
 
 	test("keeps each instance's encoding model-scoped", () => {
-		// approximate/upperbound skip the encoding under NODE_ENV=test; strict proves isolation.
+		// Approximate and upper-bound modes skip the encoding in tests; strict mode proves isolation.
 		const claude = new Tokenizer({ tokenizer: "claude-v47" });
 		const qwen = new Tokenizer({ tokenizer: "qwen3" });
 		const generic = new Tokenizer({});
@@ -126,6 +127,7 @@ describe("countTokens", () => {
 			null,
 		]);
 		expect(claude.countTokens("hello world", "strict")).not.toBe(generic.countTokens("hello world", "strict"));
+		expect(claude.countTokensExact("hello world")).toBe(claude.countTokens("hello world", "strict"));
 	});
 
 	test("counts a model without a known tokenizer family in o200k_base outside the test env", async () => {
@@ -200,6 +202,7 @@ describe("countTokens", () => {
 		});
 		const tokenizer = new Tokenizer({ tokenizer: "deepseek-v3" });
 		expect(tokenizer.countTokens("hello world", "strict")).toBe(11);
+		expect(tokenizer.countTokensExact("hello world")).toBeUndefined();
 		expect(tokenizer.countTokens("hello world", "upperbound")).toBe(11);
 		expect(tokenizer.checkTokenBudget("x".repeat(40), 20)).toEqual({ fits: false, tokens: 40, exact: false });
 		expect(tokenizer.checkTokenBudget([], -1)).toEqual({ fits: false, tokens: 0, exact: false });

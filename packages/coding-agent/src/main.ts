@@ -8,20 +8,25 @@ import type { ModelKind } from "@oh-my-pi/pi-catalog/types";
 import { ensureSqliteLockShim, errorMessage, isEnoent, isEnotdir } from "@oh-my-pi/pi-utils";
 import { bindAgentMesh } from "./irc/mesh";
 import {
-	APP_NAME,
 	directoryIsMissing,
 	getAgentDir,
 	getLogPath,
 	getProjectDir,
 	normalizePathForComparison,
 	setProjectDir,
-	VERSION,
 } from "@oh-my-pi/pi-utils/dirs";
 import { $env, isBunTestRuntime, isCompiledBinary, setInteractiveHost } from "@oh-my-pi/pi-utils/env";
 import * as logger from "@oh-my-pi/pi-utils/logger";
 import * as postmortem from "@oh-my-pi/pi-utils/postmortem";
 import { fuzzyFilter } from "./utils/fuzzy";
 import chalk from "@oh-my-pi/pi-utils/chalk";
+import {
+	APP_DISPLAY_NAME as APP_NAME,
+	APP_PACKAGE_NAME,
+	isUpstreamVersionNewer,
+	updateNotificationDetails,
+	APP_VERSION as VERSION,
+} from "./app-version";
 import { reset as resetCapabilities } from "./capability";
 import {
 	type Args,
@@ -45,7 +50,6 @@ import type * as AutoUpdate from "./cli/auto-update";
 import type * as UpdateCli from "./cli/update-cli";
 import { applyStartupCwd } from "./cli/startup-cwd";
 import { isSourceCheckout, managedInstallName } from "./cli/managed-install";
-import { findConfigFile } from "./config";
 import { cfgNoJudge, cfgNoSpotlight, cfgOffline } from "./config/auxiliary-model-policy";
 import { type HydrateStartupModelCaches, ModelRegistry } from "./config/model-registry";
 import { applyModelPresetOverrides, applyPresetLaunchThinkingLevel } from "./config/model-presets";
@@ -141,10 +145,10 @@ import { forkIfMovedAway } from "./session/session-transfer";
 import { shouldShowStartupSplash } from "./startup-splash";
 import { startParentWatchdog } from "./subprocess/parent-watchdog";
 import {
-	discoverSystemPromptOverride,
+	discoverSystemPromptSources,
 	discoverTitleSystemPromptFile,
-	loadSystemPromptTemplateFile,
 	resolvePromptInput,
+	resolveSystemPromptTemplatePath,
 } from "./system-prompt";
 import type { RestoreOutcome } from "./task/restore";
 import { createTelemetryExportConfig, initTelemetryExport, isTelemetryExportEnabled } from "./telemetry-export";
@@ -210,6 +214,7 @@ import { canSpawnAtDepth } from "./task/types";
 import { cfgSkillsIncludeSkills } from "./extensibility/settings";
 import { cfgWorkspaceAdditionalDirectories } from "./session/context-settings";
 import { ensureTheme, getTerminalAppearance, initTheme, stopThemeWatcher } from "./ui/theme/service";
+import { resumeCommand, sessionCommand } from "./utils/resume-command";
 
 type RunAcpMode = (createSession: AcpSessionFactory) => Promise<never>;
 
@@ -310,7 +315,7 @@ async function checkForNewVersion(currentVersion: string): Promise<string | unde
 			const { getLatestRelease } = require("./cli/update-cli") as typeof UpdateCli;
 			({ version } = await getLatestRelease({ timeoutMs: 5_000, channel }));
 		}
-		return Bun.semver.order(version, currentVersion) > 0 ? version : undefined;
+		return isUpstreamVersionNewer(version, currentVersion, APP_PACKAGE_NAME) ? version : undefined;
 	} catch {
 		return undefined;
 	}
@@ -510,6 +515,9 @@ export interface AcpSessionFactoryOptions {
 	baseOptions: CreateAgentSessionOptions;
 	settings: Settings;
 	sessionDir?: string;
+	systemPromptSource?: string;
+	systemPromptTemplateSource?: string;
+	appendSystemPromptSource?: string;
 	authStorage: AuthStorage;
 	/** Provider selected at launch, even when the workspace will select a different model. */
 	apiKeyProvider?: string;
@@ -605,8 +613,16 @@ export function createAcpSessionFactory(args: AcpSessionFactoryOptions): AcpSess
 			cwd,
 			args.sessionDir ?? (await SessionManager.getDefaultSessionDirAsync(cwd)),
 		);
-		// The launch-cwd title prompt does not apply: re-discover `TITLE_SYSTEM.md` for this workspace (PR #3736).
-		const titleSystemPrompt = await resolvePromptInput(discoverTitleSystemPromptFile(cwd), "title system prompt");
+		// The launch-cwd prompt sources do not apply to a new ACP workspace.
+		const [titleSystemPrompt, systemPromptOptions] = await Promise.all([
+			resolvePromptInput(discoverTitleSystemPromptFile(cwd), "title system prompt"),
+			buildDiscoveredSystemPromptOptions({
+				cwd,
+				systemPromptSource: args.systemPromptSource,
+				systemPromptTemplateSource: args.systemPromptTemplateSource,
+				appendSystemPromptSource: args.appendSystemPromptSource,
+			}),
+		]);
 		const eventBus = new EventBus();
 		const trustedExtensions = args.parsedArgs.trustedExtensions?.length
 			? await loadTrustedSessionExtensions(args.baseOptions, cwd, eventBus)
@@ -615,6 +631,7 @@ export function createAcpSessionFactory(args: AcpSessionFactoryOptions): AcpSess
 		// Like every top-level session, it holds process-wide effects on its own project's settings until disposed.
 		const { session: nextSession, setToolUIContext } = await args.createSession({
 			...nextOptions,
+			...systemPromptOptions,
 			cwd,
 			sessionManager: nextSessionManager,
 			settings: nextSettings,
@@ -804,7 +821,9 @@ async function runInteractiveMode(
 			mode.renderInitialMessages({ preserveExistingChat: true }),
 		);
 		const notifyNewVersion = (newVersion: string): void => {
-			if (cfgStartupCheckUpdate.get(settings)) mode.showNewVersionNotification(newVersion);
+			if (cfgStartupCheckUpdate.get(settings)) {
+				mode.showNewVersionNotification(newVersion, updateNotificationDetails(APP_PACKAGE_NAME));
+			}
 		};
 		if (cfgUpdateAuto.get(settings)) {
 			const { runAutoUpdate } = require("./cli/auto-update") as typeof AutoUpdate;
@@ -986,11 +1005,13 @@ function isForeignSessionImport(parsed: Pick<Args, "fromClaude" | "fromCodex">):
 	return parsed.fromClaude === true || parsed.fromCodex === true;
 }
 
-const SESSION_NOT_FOUND_HINT =
-	"Run `omp --resume` without an argument to pick from recent sessions, or `omp` to start a new one.";
+function sessionNotFoundHint(): string {
+	// CLI profiles are selected after module imports; resolve the live command on failure.
+	return `Run \`${resumeCommand()}\` without an argument to pick from recent sessions, or \`${sessionCommand()}\` to start a new one.`;
+}
 
 function sessionNotFound(sessionArg: string): SessionResolutionError {
-	return new SessionResolutionError(`Session "${sessionArg}" not found.`, SESSION_NOT_FOUND_HINT);
+	return new SessionResolutionError(`Session "${sessionArg}" not found.`, sessionNotFoundHint());
 }
 
 const SESSION_ID_HINT =
@@ -1323,7 +1344,7 @@ export async function createSessionManager(
 			});
 		} catch (err) {
 			if (!(err instanceof ForkSourceNotFoundError)) throw err;
-			throw isPath ? new SessionResolutionError(err.message, SESSION_NOT_FOUND_HINT) : sessionNotFound(forkSource);
+			throw isPath ? new SessionResolutionError(err.message, sessionNotFoundHint()) : sessionNotFound(forkSource);
 		}
 	}
 
@@ -1387,6 +1408,67 @@ export async function createSessionManager(
 		return manager;
 	}
 	return undefined;
+}
+
+function buildRawSystemPromptOverride(
+	systemPrompt: string | undefined,
+	appendPrompt: string | undefined,
+): CreateAgentSessionOptions["systemPrompt"] | undefined {
+	if (systemPrompt === undefined && appendPrompt === undefined) return undefined;
+	return defaultPrompt => {
+		const blocks = systemPrompt === undefined ? defaultPrompt : [systemPrompt, ...defaultPrompt.slice(1)];
+		return appendPrompt === undefined ? blocks : [...blocks, appendPrompt];
+	};
+}
+
+export async function buildDiscoveredSystemPromptOptions({
+	cwd,
+	systemPromptSource,
+	systemPromptTemplateSource,
+	appendSystemPromptSource,
+}: {
+	cwd: string;
+	systemPromptSource?: string;
+	systemPromptTemplateSource?: string;
+	appendSystemPromptSource?: string;
+}): Promise<Pick<CreateAgentSessionOptions, "systemPrompt" | "systemPromptTemplate">> {
+	const discoveredSystemPrompt = await discoverSystemPromptSources(cwd);
+	if (
+		systemPromptSource === undefined &&
+		systemPromptTemplateSource === undefined &&
+		discoveredSystemPrompt.suppressedTemplatePath
+	) {
+		process.stderr.write(
+			`${chalk.yellow(
+				`Warning: ${discoveredSystemPrompt.rawPath} takes precedence over ${discoveredSystemPrompt.suppressedTemplatePath}; ignoring the template.\n`,
+			)}`,
+		);
+	}
+	const explicitSystemPromptTemplate =
+		systemPromptTemplateSource === undefined
+			? undefined
+			: await resolveSystemPromptTemplatePath(systemPromptTemplateSource, cwd);
+	const rawSystemPromptSource =
+		explicitSystemPromptTemplate === undefined ? (systemPromptSource ?? discoveredSystemPrompt.rawPath) : undefined;
+	// Upstream expands `@path` imports in discovered SYSTEM.md and in every APPEND_SYSTEM.md or
+	// --append-system-prompt file (#17294); an explicit --system-prompt file stays verbatim.
+	const resolvedSystemPrompt =
+		rawSystemPromptSource === ""
+			? ""
+			: await resolvePromptInput(rawSystemPromptSource, "system prompt", {
+					expandAtImports: systemPromptSource === undefined,
+				});
+	const appendPromptSource = appendSystemPromptSource ?? discoveredSystemPrompt.appendPath;
+	const resolvedAppendPrompt = await resolvePromptInput(appendPromptSource, "append system prompt", {
+		expandAtImports: true,
+	});
+
+	return {
+		systemPromptTemplate:
+			explicitSystemPromptTemplate ??
+			(systemPromptSource !== undefined ? undefined : discoveredSystemPrompt.templatePath),
+		systemPrompt: buildRawSystemPromptOverride(resolvedSystemPrompt, resolvedAppendPrompt),
+	};
 }
 
 /**
@@ -1494,8 +1576,9 @@ export async function buildSessionOptions(
 	warn: (warning: string) => void = writeStartupWarning,
 	hydrateModelCaches: HydrateStartupModelCaches = modelRegistry.createStartupModelCacheHydrator(),
 ): Promise<CreateAgentSessionOptions> {
+	const cwd = parsed.cwd ?? getProjectDir();
 	const options: CreateAgentSessionOptions = {
-		cwd: parsed.cwd ?? getProjectDir(),
+		cwd,
 		autoApprove: parsed.autoApprove ?? false,
 		scopedModelsFromSettings: parsed.models === undefined,
 	};
@@ -1511,39 +1594,18 @@ export async function buildSessionOptions(
 	if (parsed.maxTime !== undefined) {
 		options.deadline = Date.now() + parsed.maxTime * 1000;
 	}
-
-	// Explicit prompt inputs win over discovered SYSTEM_TEMPLATE.md/SYSTEM.md.
-	if (parsed.systemPrompt !== undefined && parsed.systemPromptTemplate !== undefined) {
-		throw new Error("--system-prompt and --system-prompt-template cannot be combined");
+	if (parsed.agentsFile !== undefined) {
+		options.userAgentsFile = parsed.agentsFile;
 	}
-	const cwd = options.cwd;
-	const discoveredOverride =
-		parsed.systemPrompt === undefined && parsed.systemPromptTemplate === undefined
-			? await discoverSystemPromptOverride(cwd)
-			: undefined;
-	const systemPromptSource =
-		parsed.systemPrompt ?? (discoveredOverride?.kind === "text" ? discoveredOverride.path : undefined);
-	const templatePath =
-		parsed.systemPromptTemplate ?? (discoveredOverride?.kind === "template" ? discoveredOverride.path : undefined);
-	const appendPromptSource =
-		parsed.appendSystemPrompt ??
-		findConfigFile("APPEND_SYSTEM.md", { user: false }) ??
-		findConfigFile("APPEND_SYSTEM.md", { user: true });
-	const titleSystemPromptSource = discoverTitleSystemPromptFile(cwd);
-	const [resolvedSystemPrompt, resolvedAppendPrompt, titleSystemPrompt, resolvedSystemPromptTemplate] =
-		await Promise.all([
-			discoveredOverride?.kind === "text"
-				? Promise.resolve(discoveredOverride.content)
-				: resolvePromptInput(systemPromptSource, "system prompt"),
-			resolvePromptInput(appendPromptSource, "append system prompt", { expandAtImports: true }),
-			resolvePromptInput(titleSystemPromptSource, "title system prompt"),
-			// Discovered templates arrive pre-loaded; only explicit CLI paths hit the strict file loader.
-			discoveredOverride?.kind === "template" && parsed.systemPromptTemplate === undefined
-				? Promise.resolve(discoveredOverride.content)
-				: templatePath === undefined
-					? Promise.resolve(undefined)
-					: loadSystemPromptTemplateFile(templatePath),
-		]);
+	Object.assign(
+		options,
+		await buildDiscoveredSystemPromptOptions({
+			cwd,
+			systemPromptSource: parsed.systemPrompt,
+			systemPromptTemplateSource: parsed.systemTemplate,
+			appendSystemPromptSource: parsed.appendSystemPrompt,
+		}),
+	);
 
 	if (sessionManager) options.sessionManager = sessionManager;
 	const agentName = parsed.agentName?.trim();
@@ -1558,9 +1620,10 @@ export async function buildSessionOptions(
 			(scopedModels.length > 0 && !restoringSession) ||
 			parsed.model !== undefined ||
 			parsed.thinking !== undefined ||
-			parsed.systemPrompt !== undefined ||
-			parsed.systemPromptTemplate !== undefined ||
-			parsed.appendSystemPrompt !== undefined ||
+			options.systemPrompt !== undefined ||
+			options.systemPromptTemplate !== undefined ||
+			parsed.agentsFile !== undefined ||
+			parsed.noContextFiles === true ||
 			parsed.tools !== undefined ||
 			parsed.noTools === true;
 		if (!forkCacheShapeChanged && header?.providerPromptCacheKey) {
@@ -1706,9 +1769,8 @@ export async function buildSessionOptions(
 
 	applyStartupScopedModels(options, parsed, scopedModels, activeSettings, restoringSession);
 
-	applyResolvedSystemPromptInputs(options, resolvedSystemPrompt, resolvedAppendPrompt);
-	if (resolvedSystemPromptTemplate !== undefined) options.systemPromptTemplate = resolvedSystemPromptTemplate;
 	// First-input titling and replan-driven title refresh both read this one field.
+	const titleSystemPrompt = await resolvePromptInput(discoverTitleSystemPromptFile(cwd), "title system prompt");
 	if (titleSystemPrompt) options.titleSystemPrompt = titleSystemPrompt;
 
 	if (parsed.noTools) {
@@ -2267,6 +2329,9 @@ export async function runRootCommand(
 				apiKeyProvider,
 				settings: settingsInstance,
 				sessionDir: parsedArgs.sessionDir,
+				systemPromptSource: parsedArgs.systemPrompt,
+				systemPromptTemplateSource: parsedArgs.systemTemplate,
+				appendSystemPromptSource: parsedArgs.appendSystemPrompt,
 				authStorage,
 				modelRegistry,
 				parsedArgs,

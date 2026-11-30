@@ -19,14 +19,12 @@ import type { MessagePort } from "node:worker_threads";
 import type { CliConfig, CommandMetadata } from "@oh-my-pi/pi-utils/cli";
 import type * as Postmortem from "@oh-my-pi/pi-utils/postmortem";
 import {
-	APP_NAME,
 	getActiveProfile,
 	MIN_BUN_VERSION,
 	normalizeProfileName,
 	profileOwningPath,
 	resolveProfileEnv,
 	setProfile,
-	VERSION,
 } from "@oh-my-pi/pi-utils/dirs";
 
 import { materializeDatalessFiles } from "@oh-my-pi/pi-utils/dataless-files";
@@ -39,6 +37,7 @@ import {
 	SHELL_PROCESS_SELECTOR,
 } from "@oh-my-pi/pi-utils/worker-host";
 import { installSqliteLockShim } from "@oh-my-pi/pi-natives/sqlite-locks";
+import { APP_DISPLAY_NAME, APP_VERSION } from "./app-version";
 import { commands, resolveCliArgv } from "./cli-commands";
 import type * as LaunchArgs from "./cli/args";
 import { isNativeShell, runNativeShell } from "./cli/native-shell";
@@ -81,7 +80,7 @@ if (Bun.semver.order(Bun.version, MIN_BUN_VERSION) < 0) {
 // (see `setProcessName`): every omp child would retitle the pane's tab.
 if (process.platform !== "win32") {
 	try {
-		process.title = APP_NAME;
+		process.title = APP_DISPLAY_NAME;
 	} catch {}
 }
 
@@ -117,7 +116,7 @@ async function beginPrepaint(argv: readonly string[]): Promise<boolean> {
 	// Loading it statically would erase the measured cold-start improvement.
 	const composer = await import("./modes/startup-composer");
 	if (mode === "on" && !(await composer.overlaysKeepPrepaint(overlays))) return false;
-	composer.beginStartupComposer({ version: VERSION });
+	composer.beginStartupComposer({ version: APP_VERSION });
 	return true;
 }
 
@@ -125,7 +124,7 @@ async function beginPrepaint(argv: readonly string[]): Promise<boolean> {
 async function setFullProcessName(): Promise<void> {
 	// Latency boundary: bun:ffi/node:os are unnecessary before the first frame.
 	const { setProcessName } = await import("@oh-my-pi/pi-utils/process-name");
-	setProcessName(APP_NAME);
+	setProcessName(APP_DISPLAY_NAME);
 }
 
 /** Install PI_PROXY handling before any command implementation can make a provider request. */
@@ -677,7 +676,7 @@ export async function runCli(argv: string[]): Promise<void> {
 			return;
 		}
 		runningCommand = resolved.argv[0];
-		await run({ bin: APP_NAME, version: VERSION, argv: resolved.argv, commands, metadataHelp: showHelp });
+		await run({ bin: APP_DISPLAY_NAME, version: APP_VERSION, argv: resolved.argv, commands, metadataHelp: showHelp });
 	} finally {
 		stopStartupComposer?.();
 	}
