@@ -4,6 +4,7 @@
 
 import { Args, Command, Flags } from "@oh-my-pi/pi-utils/cli";
 import { usageHelp as commandHelp } from "../cli/command-help";
+import { APP_DISPLAY_NAME } from "../app-version";
 import { runUsageCommand } from "../cli/usage-cli";
 
 export default class Usage extends Command {
@@ -15,8 +16,7 @@ export default class Usage extends Command {
 			options: ["invalidate", "clients", "accounts", "reset"],
 		}),
 		target: Args.string({
-			description:
-				"Saved reset to spend with `reset`: <provider>/<credential id>[:<credit id>] as `omp usage reset` lists it",
+			description: `Saved reset to spend with \`reset\`: <provider>/<credential id>[:<credit id>] as \`${APP_DISPLAY_NAME} usage reset\` lists it`,
 			required: false,
 		}),
 	};

@@ -4,9 +4,10 @@ import { ThinkingLevel } from "@oh-my-pi/pi-agent-core";
 import type { AudioContent, ImageContent } from "@oh-my-pi/pi-ai";
 import { createRoot, effect, type KeyEvent, type PasteEvent, type UiNode, untrack } from "@oh-my-pi/pi-tui";
 import type { InputEvent } from "@oh-my-pi/pi-tui/driver/index";
+import { hasMultiplexerSession } from "@oh-my-pi/pi-tui/driver/mux/detect";
 import { emergencyTerminalRestore } from "@oh-my-pi/pi-tui/driver/session";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
-import { isEnoent, logger, postmortem, sanitizeText } from "@oh-my-pi/pi-utils";
+import { $which, isEnoent, logger, postmortem, sanitizeText } from "@oh-my-pi/pi-utils";
 import { flattenRichText, type RichText, type RichTextAtom, type RichTextPart } from "@oh-my-pi/pi-wire";
 import {
 	compactAudioAtoms,
@@ -35,6 +36,7 @@ import { formatModelRoleAlias, roleCandidatePool } from "../../config/model-role
 import { cfgCycleOrder } from "../../config/model-settings";
 import { isSettingsInitialized, settings } from "../../config/settings";
 import { parseFileSlashInvocation, renderFileSlashCommand } from "../../extensibility/slash-commands";
+import { formatRoutineProgress } from "../../extensibility/routines";
 import { InternalUrlRouter, resolveLocalRoot } from "../../internal-urls";
 import { agentMesh } from "../../irc/mesh";
 import { invokeSkillCommandFromText, isKnownSkillCommand } from "../../modes/skill-command";
@@ -324,6 +326,29 @@ const LEFT_DOUBLE_TAP_MAX_GAP_MS = 500;
 const ESCAPE_GESTURE_MS = 500;
 // How long Enter holds a message bound for an aside: a second Enter within it steers the agent instead.
 const DIRECT_DOUBLE_ENTER_MS = 400;
+function openTmuxScrollback(): boolean {
+	const pane = Bun.env.TMUX_PANE;
+	if (!hasMultiplexerSession("tmux", Bun.env) || !pane) return false;
+	const tmux = $which("tmux");
+	if (!tmux) return false;
+	try {
+		const result = Bun.spawnSync([tmux, "copy-mode", "-u", "-t", pane], {
+			stdin: "ignore",
+			stdout: "ignore",
+			stderr: "pipe",
+		});
+		if (result.exitCode === 0) return true;
+		logger.debug("Failed to enter tmux copy mode", {
+			exitCode: result.exitCode,
+			stderr: result.stderr.toString().trim(),
+		});
+	} catch (error) {
+		logger.debug("Failed to enter tmux copy mode", {
+			error: error instanceof Error ? error.message : String(error),
+		});
+	}
+	return false;
+}
 
 /** Whether `node` is `root` or lies below it. */
 function containsNode(root: UiNode, node: UiNode): boolean {
@@ -351,6 +376,7 @@ export class InputController {
 			readMacFileUrls: readMacFileUrlsFromClipboard,
 			isTerminalLocal: isClipboardTerminalLocal,
 		},
+		private openNativeScrollback: () => boolean = openTmuxScrollback,
 	) {}
 
 	/** Resolve the current tiny role at use time so project/session reloads cannot leave a stale model. */
@@ -389,7 +415,6 @@ export class InputController {
 	getDraftText(): string {
 		return this.#draftText ?? this.ctx.composer.text();
 	}
-
 	// Tap counter for the double-← gesture; reset whenever a quiet gap
 	// (>= LEFT_DOUBLE_TAP_MAX_GAP_MS) starts a fresh sequence. See
 	// #detectLeftDoubleTap.
@@ -780,6 +805,16 @@ export class InputController {
 		if (key.kind === "release") return false;
 		const km = this.ctx.keybindings;
 		const empty = this.ctx.composer.text().trim() === "";
+		// PageUp on a truly empty draft hands the pane to tmux copy mode one page up; drafts (even
+		// whitespace), pending images, and failed or non-tmux sessions keep the editor's own paging.
+		if (
+			key.id === "pageUp" &&
+			this.ctx.composer.text() === "" &&
+			this.ctx.composer.pendingImages.length === 0 &&
+			this.openNativeScrollback()
+		) {
+			return true;
+		}
 		// Left-arrow on an empty editor: the agent-hub double-tap gesture (in a focused subagent
 		// view, ←← returns to the main session). Plain "left" only.
 		if (key.id === "left" && empty) {
@@ -2029,6 +2064,13 @@ export class InputController {
 				return;
 			}
 
+			if (
+				text &&
+				(await this.#invokeRoutineCommand(text, () => this.#detachSideSubmission(draftText, submittedImages)))
+			) {
+				return;
+			}
+
 			// If streaming, use prompt() with steer behavior
 			// This handles extension commands (execute immediately), prompt template expansion, and queueing
 			if (this.ctx.session.isStreaming) {
@@ -2198,6 +2240,7 @@ export class InputController {
 		const session = this.ctx.session;
 		return (
 			this.ctx.skillCommands.has(token) ||
+			this.ctx.routineSlashCommands.has(token) ||
 			this.ctx.fileSlashCommands.has(token) ||
 			session.extensionRunner?.getCommand(token) !== undefined ||
 			session.customCommands.some(loaded => loaded.command.name === token) ||
@@ -2651,6 +2694,29 @@ export class InputController {
 		return undefined;
 	}
 
+	async #invokeRoutineCommand(text: string, detach?: () => void): Promise<boolean> {
+		const name = parseSlashCommand(text)?.name;
+		if (!name || !this.ctx.routineSlashCommands?.has(name)) return false;
+		const runRoutineInvocation = this.ctx.session.runRoutineInvocation;
+		if (typeof runRoutineInvocation !== "function") return false;
+		// Consume only the submitted draft before the routine yields; later input
+		// belongs to a new draft even when the routine eventually fails.
+		detach?.();
+		this.ctx.composer.addToHistory(text);
+		try {
+			const handled = await runRoutineInvocation.call(this.ctx.session, text, {
+				onProgress: progress => this.ctx.showStatus(formatRoutineProgress(progress)),
+			});
+			if (!handled) return false;
+			this.ctx.updatePendingMessagesDisplay();
+			return true;
+		} catch (error) {
+			this.ctx.showError(error instanceof Error ? error.message : String(error));
+			this.ctx.updatePendingMessagesDisplay();
+			return true;
+		}
+	}
+
 	/**
 	 * Dispatch a `/skill:<name> [args]` invocation through `promptCustomMessage`
 	 * using the supplied `streamingBehavior`. Returns false when the text is not
@@ -3022,6 +3088,7 @@ export class InputController {
 			}
 		}
 
+		if (text && (await this.#invokeRoutineCommand(text))) return;
 		if (text && (await this.#runSideFileCommand(text, restoreSideDraft))) return;
 
 		// Skill commands invoke through the custom-message path regardless of
@@ -4107,7 +4174,14 @@ export class InputController {
 		if (!text.startsWith("/")) return;
 		const token = text.slice(1).split(/\s+/, 1)[0] ?? "";
 		if (!token) return;
-		if (this.#isKnownNonBuiltinSlashCommandToken(token)) {
+		const session = this.ctx.session;
+		const knownToken =
+			this.ctx.skillCommands.has(token) ||
+			this.ctx.fileSlashCommands.has(token) ||
+			session.extensionRunner?.getCommand(token) !== undefined ||
+			session.customCommands.some(loaded => loaded.command.name === token) ||
+			session.promptTemplates?.some(template => template.name === token) === true;
+		if (knownToken) {
 			commandUsage.record(token);
 			return;
 		}

@@ -3,6 +3,7 @@ import type { EffectiveExtensionRoots } from "../capability/types";
 import type { SkillsSettings } from "../extensibility/settings";
 import type { LoadedCustomCommand } from "../extensibility/custom-commands";
 import type { ExtensionRunner } from "../extensibility/extensions";
+import { loadRoutines, type Routine, validateRoutineCommandNames } from "../extensibility/routines";
 import { getSkillSlashCommandName, type Skill } from "../extensibility/skills";
 import { type FileSlashCommand, loadSlashCommands } from "../extensibility/slash-commands";
 import { ACP_BUILTIN_RESERVED_NAMES, isAcpBuiltinShadowedName } from "./acp-builtins";
@@ -10,7 +11,14 @@ import { compactInputHint } from "./builtin-lifecycle";
 import { BUILTIN_SLASH_COMMANDS_INTERNAL } from "./builtin-registry";
 import type { SlashCommandHostFeature } from "./types";
 
-export type AvailableSlashCommandSource = "builtin" | "skill" | "extension" | "custom" | "mcp_prompt" | "file";
+export type AvailableSlashCommandSource =
+	| "builtin"
+	| "skill"
+	| "extension"
+	| "custom"
+	| "mcp_prompt"
+	| "file"
+	| "routine";
 
 export interface InternalAvailableSlashCommand {
 	name: string;
@@ -28,7 +36,7 @@ export interface AvailableCommandsSession {
 	readonly skills: ReadonlyArray<Skill>;
 	readonly skillsSettings?: SkillsSettings;
 	readonly effectiveExtensionRoots?: EffectiveExtensionRoots;
-	setSlashCommands(slashCommands: FileSlashCommand[]): void;
+	setCommandCatalog(slashCommands: readonly FileSlashCommand[], routines: readonly Routine[]): void;
 	sessionManager: { getCwd(): string };
 	/** Whether Spotlight may serve the session; `/compact` advertises its `spotlight` mode only then. */
 	isSpotlightCompactionAvailable(): boolean;
@@ -42,6 +50,7 @@ export async function buildAvailableSlashCommands(
 	hostFeatures: Readonly<Record<SlashCommandHostFeature, boolean>>,
 	loadFileCommands: (cwd: string) => Promise<FileSlashCommand[]> = cwd =>
 		loadSlashCommands({ cwd, extensionRoots: session.effectiveExtensionRoots }),
+	loadRoutineCommands: (cwd: string) => Promise<Routine[]> = cwd => loadRoutines({ cwd }),
 ): Promise<InternalAvailableSlashCommand[]> {
 	const commands: InternalAvailableSlashCommand[] = [];
 	const seenNames = new Set<string>();
@@ -115,13 +124,27 @@ export async function buildAvailableSlashCommands(
 	}
 
 	const fileCommands = await loadFileCommands(session.sessionManager.getCwd());
-	session.setSlashCommands(fileCommands);
 	for (const command of fileCommands) {
 		appendCommand({
 			name: command.name,
 			description: command.description,
 			input: command.argumentHint ? { hint: command.argumentHint } : undefined,
 			source: "file",
+		});
+	}
+	const routines = await loadRoutineCommands(session.sessionManager.getCwd());
+	const reservedNames = new Set<string>();
+	for (const command of commands) {
+		reservedNames.add(command.name);
+		for (const alias of command.aliases ?? []) reservedNames.add(alias);
+	}
+	validateRoutineCommandNames(routines, reservedNames);
+	session.setCommandCatalog(fileCommands, routines);
+	for (const routine of routines) {
+		appendCommand({
+			name: routine.name,
+			description: routine.description,
+			source: "routine",
 		});
 	}
 

@@ -111,6 +111,7 @@ describe("a launch refused for an id a live agent holds", () => {
 		await liveOwner();
 		const openWorkspace = vi.fn();
 		const result = await runIsolatedSubprocess({
+			agentDir: artifactsDir,
 			baseOptions: executorOptions({ id: OWNER, cwd: "/repo", artifactsDir }),
 			context: { repoRoot: "/repo" },
 			openWorkspace,

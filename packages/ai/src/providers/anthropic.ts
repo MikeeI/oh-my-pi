@@ -3607,20 +3607,24 @@ function isToolControlMessage(message: MessageParam): boolean {
 const ANTHROPIC_MAX_BREAKPOINTS = 4;
 const ANTHROPIC_DECIMATION_INTERVAL = 15;
 
+function countHeadBreakpoints(params: MessageCreateParamsStreaming): number {
+	let count = 0;
+	for (const block of Array.isArray(params.system) ? params.system : []) {
+		if (typeof block !== "string" && block?.cache_control != null) count++;
+	}
+	for (const tool of Array.isArray(params.tools) ? params.tools : []) {
+		if (tool?.cache_control != null) count++;
+	}
+	return count;
+}
+
 /**
  * Spend the breakpoints the head left on the message tail: newest message, every
  * 15th conversational turn, the newest before a per-call/turn-scoped mark, then the second-newest.
  */
 function applyPromptCaching(params: MessageCreateParamsStreaming, cacheControl?: AnthropicCacheControl): void {
 	if (!cacheControl) return;
-	let headBreakpoints = 0;
-	for (const block of Array.isArray(params.system) ? params.system : []) {
-		if (typeof block !== "string" && block?.cache_control != null) headBreakpoints++;
-	}
-	for (const tool of Array.isArray(params.tools) ? params.tools : []) {
-		if (tool?.cache_control != null) headBreakpoints++;
-	}
-	const messageBudget = Math.max(0, ANTHROPIC_MAX_BREAKPOINTS - headBreakpoints);
+	const messageBudget = Math.max(0, ANTHROPIC_MAX_BREAKPOINTS - countHeadBreakpoints(params));
 	if (messageBudget <= 0 || params.messages.length === 0) return;
 	// The `Continue.` pad after a trailing assistant is absent from the next
 	// turn, so the rolling window anchors on the real assistant before it.
@@ -3676,6 +3680,8 @@ function applyPromptCaching(params: MessageCreateParamsStreaming, cacheControl?:
 	for (const index of trailingCandidates) decorate(index);
 }
 
+const PROJECT_CONTEXT_SEGMENT_MARKER = "<project-context>";
+
 /** Anchor cache_control on the stable head (last non-deferred tool, last stable system block). */
 function applyHeadCaching(
 	systemBlocks: AnthropicSystemBlock[] | undefined,
@@ -3695,6 +3701,39 @@ function applyHeadCaching(
 			anchor.cache_control = { ...cacheControl };
 		}
 	}
+}
+
+/**
+ * Spend a breakpoint the message pass left idle on the `<project-context>`
+ * block that opens the volatile suffix (#16883). Anthropic writes cache entries
+ * only at breakpoints, so without one every new session re-writes the project
+ * context at its first message breakpoint, even in an unchanged directory. A
+ * session's first request carries one message (the date/cwd reminder shares
+ * it) and leaves a slot, so same-cwd sessions read the project context instead;
+ * later turns keep both rolling message breakpoints, which already cover it,
+ * and the tool breakpoint stays in place.
+ *
+ * A first request whose interior message carries a per-call mark spends both
+ * message slots in `applyPromptCaching` and gets no project breakpoint.
+ */
+function applyProjectContextCaching(
+	params: MessageCreateParamsStreaming,
+	systemBlocks: AnthropicSystemBlock[] | undefined,
+	cacheControl?: AnthropicCacheControl,
+): void {
+	if (!cacheControl || !systemBlocks) return;
+	// The block after the head anchor opens the volatile suffix; only a `<project-context>` opener earns a breakpoint.
+	const block = systemBlocks[systemPromptCacheAnchor(systemBlocks) + 1];
+	if (!block || block.cache_control != null || !block.text.startsWith(PROJECT_CONTEXT_SEGMENT_MARKER)) return;
+	let used = countHeadBreakpoints(params);
+	for (const message of params.messages) {
+		if (!Array.isArray(message.content)) continue;
+		for (const part of message.content) {
+			if ("cache_control" in part && part.cache_control != null) used++;
+		}
+	}
+	if (used >= ANTHROPIC_MAX_BREAKPOINTS) return;
+	block.cache_control = { ...cacheControl };
 }
 
 function usesAdaptiveThinkingTagOnly(model: Model<"anthropic-messages">): boolean {
@@ -4468,6 +4507,7 @@ function buildParams(
 	disableThinkingIfToolChoiceForced(params, model);
 	ensureMaxTokensForThinking(params, maxOutputTokens);
 	applyPromptCaching(params, cacheControl);
+	applyProjectContextCaching(params, systemBlocks, cacheControl);
 
 	return {
 		params,

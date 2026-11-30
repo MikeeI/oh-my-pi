@@ -19,7 +19,7 @@ import {
 	wireModelKey,
 } from "@oh-my-pi/pi-agent-core";
 import type {
-	AssistantMessageEventStream,
+	AssistantMessage,
 	Context,
 	CredentialDisabledEvent,
 	Message,
@@ -50,6 +50,7 @@ import {
 	textToolCallRefusal,
 	writesToolCallsAsText,
 } from "@oh-my-pi/pi-ai/utils/stream-markup-healing";
+import { AssistantMessageEventStream } from "@oh-my-pi/pi-ai/utils/event-stream";
 import { FALLBACK_DIALECT, preferredDialect } from "@oh-my-pi/pi-catalog/identity";
 import { $env, isBunTestRuntime, isInteractiveHost } from "@oh-my-pi/pi-utils/env";
 import { getAgentDir, getHistoryDbPath, getModelDbPath, getProjectDir } from "@oh-my-pi/pi-utils/dirs";
@@ -169,6 +170,7 @@ import {
 	loadSessionExtensions,
 } from "./extensibility/extensions/session-discovery";
 import { recordStartupVerdicts } from "./extensibility/extensions/startup-deferral";
+import { loadRoutines as loadRoutinesInternal, type Routine } from "./extensibility/routines";
 import {
 	createSkillDescriptionCompressor,
 	openSessionSkillDescriptionStore,
@@ -336,14 +338,17 @@ import { createSnapcompactSavingsRecorder } from "./session/snapcompact-savings-
 import { createSpeculativeToolExecutionConfig } from "./speculation/host";
 import { closeAllConnections } from "./ssh/connection-manager";
 import {
+	type AppendSystemPromptPart,
 	type BuildSystemPromptResult,
 	buildSystemPrompt as buildSystemPromptInternal,
 	composeAppendPrompt,
+	type DynamicPromptPart,
 	loadDiscoveredAppendSystemPrompt,
 	loadProjectContextFiles as loadContextFilesInternal,
 	loadSystemPromptTemplateFile,
 	type PromptFiles,
 	projectSystemPromptToolMetadata,
+	type RenderedToolCatalog,
 	withoutAgentsMd,
 } from "./system-prompt";
 import { expandAtImports } from "./discovery/at-imports";
@@ -384,6 +389,7 @@ import { GrepTool } from "./tools/grep";
 import { ReadTool } from "./tools/read";
 import {
 	BUILTIN_TOOLS,
+	type ContextFileEntry,
 	createTools,
 	createToolCommandState,
 	type DeferredDiagnosticsEntry,
@@ -530,6 +536,7 @@ import {
 	cfgTuiRenderMermaid,
 	cfgTuiRenderEmbeds,
 	cfgTuiRenderSvg,
+	cfgTuiTextColors,
 } from "./modes/settings";
 import { cfgLspEnabled, cfgLspLazy, cfgLspShared, cfgOperatorLspSources } from "./lsp/settings";
 import {
@@ -713,6 +720,8 @@ function logMCPLoadErrors(errors: MCPLoadResult["errors"]): void {
 }
 
 // Types
+export type SystemPromptTransform = (result: BuildSystemPromptResult) => BuildSystemPromptResult;
+
 export interface CreateAgentSessionOptions {
 	/** Working directory for project-local discovery. Default: getProjectDir() */
 	cwd?: string;
@@ -875,12 +884,20 @@ export interface CreateAgentSessionOptions {
 
 	/** Provider-facing system prompt override. Replaces the fully rendered default blocks. */
 	systemPrompt?: string | string[] | ((defaultPrompt: string[]) => string | string[]);
-	/** Raw template replacing the bundled default system prompt rendering. */
-	systemPromptTemplate?: string;
+	/** Structured system prompt transform applied before the raw provider-facing override. */
+	systemPromptTransform?: SystemPromptTransform;
 	/** Already-loaded custom prompt text rendered through the bundled custom system prompt template. */
 	customSystemPrompt?: string;
 	/** Already-loaded text appended through the bundled system prompt templates. */
 	appendSystemPrompt?: string;
+	/** Optional Handlebars system prompt template. Raw SYSTEM.md/--system-prompt must use systemPrompt. */
+	systemPromptTemplate?: string;
+	/** Loaded template snapshot; keeps systemPromptTemplate as its source path for diagnostics. */
+	resolvedSystemPromptTemplate?: string;
+	/** Capture source-attributed prompt fragments for diagnostic inspection. */
+	captureDynamicPromptParts?: boolean;
+	/** Capture the final provider context and stream options, then return a synthetic response without network I/O. */
+	captureProviderContext?: (context: Context, model: Model, options: SimpleStreamOptions | undefined) => void;
 	/**
 	 * Prompt files re-read on every prompt rebuild, so edits apply mid-session; each set field takes the
 	 * place of its literal counterpart above. A file that later fails to read keeps its last loaded text.
@@ -1018,10 +1035,12 @@ export interface CreateAgentSessionOptions {
 	/** Rules. Default: discovered from multiple locations */
 	rules?: Rule[];
 	/** Context files (AGENTS.md content). Default: discovered walking up from cwd */
-	contextFiles?: Array<{ path: string; content: string }>;
-	/** Discover no context files: not from cwd (on start or a cwd change), not for additional workspace roots, and no nested AGENTS.md list. Explicit `contextFiles` still load. Inherited by subagents. */
+	contextFiles?: ContextFileEntry[];
+	/** Discover no context files; explicit contextFiles still load. Inherited by subagents. */
 	noContextFiles?: boolean;
-	/** Drop every context file named `AGENTS.md`: from `contextFiles`, cwd discovery, and additional workspace roots. Set for task subagents. */
+	/** File path replacing discovered user-level context while retaining project discovery. */
+	userAgentsFile?: string;
+	/** Drop AGENTS context from pinned files, cwd discovery, and additional workspace roots. Set for subagents. */
 	excludeAgentsMd?: boolean;
 	/** Pre-built workspace tree (skips re-scanning; passed by parents to subagents). */
 	workspaceTree?: WorkspaceTree;
@@ -1029,6 +1048,8 @@ export interface CreateAgentSessionOptions {
 	promptTemplates?: PromptTemplate[];
 	/** File-based slash commands. Default: discovered from commands/ directories */
 	slashCommands?: FileSlashCommand[];
+	/** User-defined routines. Default: discovered from user routines directory */
+	routines?: Routine[];
 
 	/**
 	 * Enable MCP capabilities. `false` skips MCP discovery and ignores
@@ -1243,6 +1264,13 @@ export interface CreateAgentSessionOptions {
 	/** Foreground-window policy inherited from the root host. */
 	timedPromotion?: boolean;
 	/**
+	 * Render Main prompt guidance that `hasUI` gates (text colors, reactions)
+	 * without enabling UI runtime behavior such as LSP warmup, deferred MCP
+	 * discovery, or interactive model fallback. Only `system-prompt inspect --ui`
+	 * sets this to preview the interactive TUI prompt offline. Default: false.
+	 */
+	uiPromptPreview?: boolean;
+	/**
 	 * Name the unnamed session from the operator's messages once each reply begins
 	 * (see `title.generator`). Only the interactive TUI sets this; ignored for subagents. Default: false.
 	 */
@@ -1311,6 +1339,8 @@ export interface CreateAgentSessionResult {
 	modelFallbackMessage?: string;
 	/** LSP servers detected for startup; warmup may continue in the background */
 	lspServers?: LspStartupServerInfo[];
+	/** Last default system prompt build result, including debug metadata. */
+	systemPromptResult?: BuildSystemPromptResult;
 	/** Start cache-aware online runtime model discovery after the first UI paint. */
 	startBackgroundModelDiscovery?: () => Promise<void>;
 	/** @internal Replay the remaining offline catalog before starting interactive background discovery. */
@@ -1448,14 +1478,20 @@ export async function discoverSkills(
  * Discover context files (AGENTS.md) walking up from cwd.
  * Returns files sorted by depth (farther from cwd first, so closer files appear last/more prominent).
  */
+export interface DiscoverContextFilesOptions {
+	userAgentsFile?: string;
+	disabledExtensions?: string[];
+}
+
 export async function discoverContextFiles(
 	cwd?: string,
 	_agentDir?: string,
-	disabledExtensions?: string[],
-): Promise<Array<{ path: string; content: string; depth?: number }>> {
+	options: DiscoverContextFilesOptions = {},
+): Promise<ContextFileEntry[]> {
 	return await loadContextFilesInternal({
 		cwd: cwd ?? getProjectDir(),
-		disabledExtensions,
+		disabledExtensions: options.disabledExtensions,
+		userAgentsFile: options.userAgentsFile,
 	});
 }
 
@@ -1474,6 +1510,13 @@ export async function discoverPromptTemplates(cwd?: string, agentDir?: string): 
  */
 export async function discoverSlashCommands(cwd?: string): Promise<FileSlashCommand[]> {
 	return loadSlashCommandsInternal({ cwd: cwd ?? getProjectDir() });
+}
+
+/**
+ * Discover user-defined routines.
+ */
+export async function discoverRoutines(cwd?: string): Promise<Routine[]> {
+	return loadRoutinesInternal({ cwd: cwd ?? getProjectDir() });
 }
 
 /**
@@ -1513,6 +1556,8 @@ export interface BuildSystemPromptOptions {
 	appendPrompt?: string;
 	inlineToolDescriptors?: boolean;
 	includeWorkspaceTree?: boolean;
+	/** Capture source-attributed prompt fragments for diagnostic inspection. */
+	captureDynamicParts?: boolean;
 	/** Include the read-only security:// resource inventory entry. Default: false. */
 	securityEnabled?: boolean;
 	/** Eval preludes to advertise; each contributes its `guidance` block. Default: none. */
@@ -1543,6 +1588,7 @@ export async function buildSystemPrompt(options: BuildSystemPromptOptions = {}):
 		appendSystemPrompt: options.appendPrompt,
 		inlineToolDescriptors: options.inlineToolDescriptors,
 		includeWorkspaceTree: options.includeWorkspaceTree,
+		captureDynamicParts: options.captureDynamicParts,
 		securityEnabled: options.securityEnabled,
 		evalPreludes: options.evalPreludes,
 		toolNames,
@@ -2182,7 +2228,9 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 
 async function createAgentSessionScoped(options: CreateAgentSessionOptions): Promise<CreateAgentSessionResult> {
 	if (
-		(options.systemPromptTemplate !== undefined || options.promptFiles?.systemPromptTemplateFile !== undefined) &&
+		(options.systemPromptTemplate !== undefined ||
+			options.resolvedSystemPromptTemplate !== undefined ||
+			options.promptFiles?.systemPromptTemplateFile !== undefined) &&
 		(options.customSystemPrompt !== undefined || options.promptFiles?.systemPromptFile !== undefined)
 	) {
 		throw new Error("systemPromptTemplate cannot be combined with a literal custom system prompt");
@@ -2194,6 +2242,12 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 	// and the header rewrites below would land in it.
 	if (options.expectedAgentRef === null && !(await freeAgentIdForSpawn(agentRegistry, resolvedAgentId))) {
 		throw new AgentIdOwnedError(resolvedAgentId);
+	}
+	if (options.contextFiles && options.userAgentsFile !== undefined) {
+		throw new Error("contextFiles and userAgentsFile cannot be used together");
+	}
+	if (options.noContextFiles && options.userAgentsFile !== undefined) {
+		throw new Error("noContextFiles and userAgentsFile cannot be used together");
 	}
 	const cwd = options.cwd ?? getProjectDir();
 	const agentDir = options.agentDir ?? getAgentDir();
@@ -2374,7 +2428,11 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			: undefined;
 	const contextFilesPromise = pinnedContextFiles
 		? Promise.resolve(pinnedContextFiles)
-		: logger.time("discoverContextFiles", discoverContextFiles, cwd, agentDir).then(contextFileFilter);
+		: logger
+				.time("discoverContextFiles", discoverContextFiles, cwd, agentDir, {
+					userAgentsFile: options.userAgentsFile,
+				})
+				.then(contextFileFilter);
 	contextFilesPromise.catch(() => {});
 	// Races startup work against STARTUP_SCAN_DEADLINE_MS; `undefined` means it timed out. The
 	// work keeps running in the background so caches still warm.
@@ -2447,6 +2505,10 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			? Promise.resolve<CustomCommandsLoadResult>({ commands: [], errors: [] })
 			: logger.time("discoverCustomCommands", loadCustomCommandsInternal, { cwd, agentDir });
 	customCommandsPromise.catch(() => {});
+	const routinesPromise = options.routines
+		? Promise.resolve(options.routines)
+		: logger.time("discoverRoutines", discoverRoutines, cwd);
+	routinesPromise.catch(() => {});
 	const skillsSettings = cfgSkills.get(settings);
 	const disabledExtensionIds = cfgDisabledExtensions.get(settings);
 	const discoveredSkillsPromise =
@@ -2499,12 +2561,13 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			options.toolNames,
 		)
 	) {
-		// TaskTool.create joins this scan only if its live cwd/extension scope
-		// still matches; the first request never sees a partial agent roster.
+		// TaskTool.create joins this scan only if its live cwd/profile/extension
+		// scope still matches; the first request never sees a partial agent roster.
 		const taskAgents = logger.time("discoverTaskAgents", () =>
 			TaskTool.discoverAgents({
 				cwd: options.sessionManager?.getCwd() ?? cwd,
 				effectiveExtensionRoots: buildSessionExtensionRoots,
+				settings,
 			}),
 		);
 		taskAgents.catch(() => {});
@@ -2561,12 +2624,15 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		options.thinkingLevel !== undefined ||
 		options.systemPrompt !== undefined ||
 		options.systemPromptTemplate !== undefined ||
+		options.resolvedSystemPromptTemplate !== undefined ||
 		options.customSystemPrompt !== undefined ||
 		options.appendSystemPrompt !== undefined ||
 		options.promptFiles?.systemPromptFile !== undefined ||
 		options.promptFiles?.systemPromptTemplateFile !== undefined ||
 		options.promptFiles?.appendSystemPromptFile !== undefined ||
 		options.toolNames !== undefined ||
+		options.userAgentsFile !== undefined ||
+		options.noContextFiles === true ||
 		options.customTools !== undefined ||
 		options.mcpTools !== undefined ||
 		options.requireYieldTool === true;
@@ -2689,6 +2755,8 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			);
 		}
 	}
+	// Offline capture must not send even credential-less provider prewarm HEADs.
+	const prewarmConnection = options.captureProviderContext ? undefined : prewarmModelConnection;
 	let model = options.model;
 	let modelFallbackMessage: string | undefined;
 	let initialRetryFallback: InitialRetryFallbackState | undefined;
@@ -2789,8 +2857,9 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			resolveConfiguredThinkingLevel(resolvedModel, thinkingLevel),
 		);
 		if (!options.deferInteractiveStartupWork) {
-			void prewarmModelConnection(resolvedModel);
-			prefetchCredentialUsage(resolvedModel, providerSessionId);
+			// Offline provider-context capture never warms connections or usage reports.
+			void prewarmConnection?.(resolvedModel);
+			if (!options.captureProviderContext) prefetchCredentialUsage(resolvedModel, providerSessionId);
 		}
 	}
 
@@ -2861,6 +2930,9 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		skills = withExplicitSkills(skills, explicitSkills);
 	}
 
+	// Main UI guidance follows real UI sessions and offline `--ui` previews alike.
+	const uiPromptGuidance = options.hasUI === true || options.uiPromptPreview === true;
+	const routines = await routinesPromise;
 	// Bucket discovered rules in one pass now that session history (for restored TTSR state) is ready.
 	const discovered = await (async () => {
 		const [{ TtsrManager }, rulesResult] = await Promise.all([import("./export/ttsr"), rawRulesPromise]);
@@ -3767,7 +3839,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 						// model: any value derived from the earlier fallback model's
 						// `thinking.defaultLevel` must not become sticky.
 						adoptThinkingForModel(restoredModel);
-						void prewarmModelConnection(restoredModel);
+						void prewarmConnection?.(restoredModel);
 						return true;
 					}
 				}
@@ -4102,7 +4174,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					);
 					modelFallbackMessage = `Fallback: ${usageFallbackReason.from} -> ${target}\n${usageFallbackReason.reason}`;
 				}
-				void prewarmModelConnection(selectedModel);
+				void prewarmConnection?.(selectedModel);
 				break;
 			}
 			if (!model) {
@@ -4124,7 +4196,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					model = parentFallback.model;
 					if (parentFallback.explicitThinkingLevel) restoredSessionThinkingLevel = parentFallback.thinkingLevel;
 					adoptThinkingForModel(parentFallback.model);
-					void prewarmModelConnection(parentFallback.model);
+					void prewarmConnection?.(parentFallback.model);
 					modelFallbackMessage += `. Using parent model ${parentFallback.model.provider}/${parentFallback.model.id}`;
 				}
 			}
@@ -4164,7 +4236,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				// `pickInitialThinkingLevel` closes over `defaultRoleSpec`,
 				// so the role's explicit selector (e.g. `:max`) now applies.
 				adoptThinkingForModel(resolvedDefaultModel);
-				void prewarmModelConnection(resolvedDefaultModel);
+				void prewarmConnection?.(resolvedDefaultModel);
 				return true;
 			};
 
@@ -4238,7 +4310,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 						restoredSessionThinkingLevel = retryFallback.originalThinkingLevel;
 					}
 					adoptThinkingForModel(resolved.model);
-					void prewarmModelConnection(resolved.model);
+					void prewarmConnection?.(resolved.model);
 					return true;
 				}
 				return false;
@@ -4260,12 +4332,12 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				// so on a cache-cold boot the configured default stays unresolved.
 				// Await one cache-aware discovery pass before choosing either its
 				// configured retry fallback or an unrelated provider default.
-				const defaultRoleConfigured = Boolean(settings.getModelRole("default"));
-				if (
-					!hasExplicitModel &&
-					(defaultRoleConfigured || !pick) &&
-					modelRegistry.getDiscoverableProviders().length > 0
-				) {
+				const configuredDefault = settings.getModelRole("default");
+				const defaultRoleConfigured = Boolean(configuredDefault);
+				// Built-in account discovery is absent from getDiscoverableProviders().
+				// An unresolved configured default must be discovered before
+				// accepting an unrelated authenticated provider's model.
+				if (!hasExplicitModel && (defaultRoleConfigured || !pick)) {
 					await logger.time("resolveModelDiscoveryFallback", () => modelRegistry.refresh("online-if-uncached"));
 					if (!(await tryResolveDefaultRole()) && !model) {
 						fallbackCandidates = await resolveAllowedModels(modelRegistry, settings, modelMatchPreferences);
@@ -4274,8 +4346,17 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 						);
 					}
 				}
+				// The user's configured default fallback chain is not an unrelated
+				// model; only after it also fails does a configured default reject
+				// startup instead of degrading to `pick`.
+				if (!model) tryResolveDefaultRoleFallback(fallbackCandidates);
+				if (!hasExplicitModel && defaultRoleConfigured && !model) {
+					throw new Error(
+						`Configured default model "${configuredDefault}" could not be resolved after discovery. Check the selector, credentials, disabledProviders, and enabledModels.`,
+					);
+				}
 
-				if (!model && !tryResolveDefaultRoleFallback(fallbackCandidates) && pick) {
+				if (!model && pick) {
 					model = pick;
 					adoptThinkingForModel(pick);
 					// A configured default that no longer resolves (a renamed or retired
@@ -4946,7 +5027,8 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				modelInstructions,
 				(session ? session.retryFallbackPrimary() : initialFallbackPrimary) ?? active,
 			);
-		const rebuildSystemPrompt: SystemPromptRebuilder = async (
+		// The inspection owner needs the full structured result, so keep it rather than widening.
+		const rebuildSystemPrompt = (async (
 			toolNames,
 			tools,
 			toolCommands,
@@ -4972,7 +5054,10 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				const [repoContext, refreshedContextFiles, ruleItems] = await Promise.all([
 					logger.time("resolveActiveRepoContext", resolveRepoContext, promptCwd),
 					pinnedContextFiles === undefined
-						? logger.time("discoverContextFiles", discoverContextFiles, promptCwd, agentDir, disabledExtensions)
+						? logger.time("discoverContextFiles", discoverContextFiles, promptCwd, agentDir, {
+								disabledExtensions,
+								userAgentsFile: options.userAgentsFile,
+							})
 						: undefined,
 					options.rules ??
 						logger
@@ -5039,15 +5124,14 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				setPruneToolDescriptions(inlineToolDescriptors);
 				return {
 					systemPrompt: typeof options.systemPrompt === "string" ? [options.systemPrompt] : options.systemPrompt,
+					dynamicParts: [],
 				};
 			}
 
-			// Build combined append prompt: memory instructions + auto-learn guidance
-			// + mounted MCP route guidance + optional MCP server instructions. For UI
-			// sessions MCP discovery is deferred, so the initial registry and
-			// `getServerInstructions()` are empty until the background connect
-			// completes; the rebuild that `refreshMCPTools` triggers post-discovery
-			// then picks up the mounted routes and any connected-server instructions.
+			// Build combined raw append prompt from trusted internal instructions: memory,
+			// auto-learn guidance, mounted MCP route guidance, and optional MCP server instructions.
+			// UI sessions discover MCP state later; refreshMCPTools rebuilds the prompt after connect.
+			// User append prompts use CreateAgentSessionOptions.systemPrompt and remain raw.
 			const serverInstructions = readMcpServerInstructions();
 			// Drive guidance off the auto-learn BUILTINS currently registered (provenance,
 			// not just an active name): a custom/extension tool that merely shares the
@@ -5063,8 +5147,19 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 						learn: hasSession ? session.hasBuiltInTool("learn") : builtInRegistryToolNames.has("learn"),
 					});
 			const appendParts: string[] = [];
-			if (memoryInstructions) appendParts.push(memoryInstructions);
-			if (autoLearnInstructions) appendParts.push(autoLearnInstructions);
+			const appendPromptParts: AppendSystemPromptPart[] = [];
+			if (memoryInstructions) {
+				appendParts.push(memoryInstructions);
+				appendPromptParts.push({ id: "memory-instructions", source: "memory", text: memoryInstructions });
+			}
+			if (autoLearnInstructions) {
+				appendParts.push(autoLearnInstructions);
+				appendPromptParts.push({
+					id: "auto-learn-instructions",
+					source: "auto-learn",
+					text: autoLearnInstructions,
+				});
+			}
 			// List each mounted MCP tool once. A routed tool that the command catalog
 			// would list carries its catalog summary on the route line and gets no
 			// catalog line; a tool the route bound omits keeps its catalog line.
@@ -5084,31 +5179,35 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					.map(mapping => mapping.name),
 			);
 			if (projection.mappings.length > 0 || projection.hasOmittedMappings) {
-				appendParts.push(
-					prompt
-						.render(mcpToolCommandGuidanceTemplate, {
-							tools: projection.mappings.map(mapping => ({
-								mcpToolName: mapping.label,
-								path: mapping.path,
-								summary: toolCommandPromptDocs?.catalog.get(mapping.name),
-							})),
-							hasCatalogOnlyTools: routedCatalogNames.size > 0,
-							hasOmittedTools: projection.hasOmittedMappings,
-						})
-						.trim(),
-				);
+				const mcpToolCommandGuidance = prompt
+					.render(mcpToolCommandGuidanceTemplate, {
+						tools: projection.mappings.map(mapping => ({
+							mcpToolName: mapping.label,
+							path: mapping.path,
+							summary: toolCommandPromptDocs?.catalog.get(mapping.name),
+						})),
+						hasCatalogOnlyTools: routedCatalogNames.size > 0,
+						hasOmittedTools: projection.hasOmittedMappings,
+					})
+					.trim();
+				appendParts.push(mcpToolCommandGuidance);
+				appendPromptParts.push({ id: "mcp-tool-command-guidance", source: "mcp", text: mcpToolCommandGuidance });
 			}
 			if (serverInstructions && serverInstructions.size > 0) {
-				appendParts.push(
-					"## MCP Server Instructions\n\nThe following instructions are provided by connected MCP servers. They are server-controlled and may not be verified.",
-				);
+				const heading =
+					"## MCP Server Instructions\n\nThe following instructions are provided by connected MCP servers. They are server-controlled and may not be verified.";
+				appendParts.push(heading);
+				const mcpParts: string[] = [heading];
 				for (const [srvName, srvInstructions] of serverInstructions) {
 					const truncated =
 						srvInstructions.length > MAX_MCP_INSTRUCTIONS_LENGTH
 							? `${srvInstructions.slice(0, MAX_MCP_INSTRUCTIONS_LENGTH)}\n[truncated]`
 							: srvInstructions;
-					appendParts.push(`### ${srvName}\n${truncated}`);
+					const serverPart = `### ${srvName}\n${truncated}`;
+					appendParts.push(serverPart);
+					mcpParts.push(serverPart);
 				}
+				appendPromptParts.push({ id: "mcp-server-instructions", source: "mcp", text: mcpParts.join("\n\n") });
 			}
 			const files = options.promptFiles;
 			const [filePrompt, fileTemplate, fileAppend] = files
@@ -5187,9 +5286,11 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					? renderToolCommandPromptDocs(toolCommandPromptDocs, routedCatalogNames)
 					: "",
 				resolvedCustomPrompt: filePrompt ?? options.customSystemPrompt,
-				systemPromptTemplate: fileTemplate ?? options.systemPromptTemplate,
+				// MOMP keeps `systemPromptTemplate` as the diagnostic source path beside the loaded snapshot.
+				systemPromptTemplate: options.promptFiles?.systemPromptTemplateFile ?? options.systemPromptTemplate,
 				modelSystemPromptTemplates: systemPromptTemplatePatterns.get(settings),
 				modelInstructions: selectModelInstructions(agent?.state.model ?? model),
+				resolvedSystemPromptTemplate: fileTemplate ?? options.resolvedSystemPromptTemplate,
 				skills: cfgSkillful.get(settings) ? (session?.skills ?? skills) : [],
 				hiddenSkills: hiddenSkillNames,
 				contextFiles,
@@ -5198,6 +5299,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				rules: rulebookRules,
 				alwaysApplyRules,
 				resolvedAppendSystemPrompt: appendPrompt,
+				appendSystemPromptParts: appendPromptParts,
 				skillsSettings: cfgSkills.get(settings),
 				inlineToolDescriptors,
 				nativeTools,
@@ -5235,26 +5337,59 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				renderEmbeds: tuiTranscript && cfgTuiRenderEmbeds.get(settings),
 				autoGraph: tuiTranscript && cfgTuiAutoGraph.get(settings) !== "off",
 				renderBlocks: tuiTranscript,
-				reactions: agentKind === "main" && options.hasUI === true && cfgTuiReactions.get(settings),
+				// Headless protocols and Children must not receive terminal-only output guidance.
+				textColors: agentKind === "main" && uiPromptGuidance && cfgTuiTextColors.get(settings),
+				reactions: agentKind === "main" && uiPromptGuidance && cfgTuiReactions.get(settings),
 				activeRepoContext,
+				captureDynamicParts: options.captureDynamicPromptParts,
 			});
+			const transformedPrompt = options.systemPromptTransform?.(defaultPrompt) ?? defaultPrompt;
 
-			if (typeof options.systemPrompt !== "function") {
-				setPruneToolDescriptions(inlineToolDescriptors && defaultPrompt.toolCatalog !== undefined);
-				return defaultPrompt;
-			}
-			const customPrompt = options.systemPrompt(defaultPrompt.systemPrompt);
-			const promptBlocks = typeof customPrompt === "string" ? [customPrompt] : customPrompt;
+			// Wire descriptions are pruned only when the sent blocks still carry the inlined tool catalog (#21939).
 			const catalog = defaultPrompt.toolCatalog;
-			const toolCatalog = catalog && promptBlocks.some(block => block.includes(catalog.text)) ? catalog : undefined;
+			const carriedCatalog = (blocks: readonly string[]): RenderedToolCatalog | undefined =>
+				catalog && blocks.some(block => block.includes(catalog.text)) ? catalog : undefined;
+			if (options.systemPrompt === undefined) {
+				const toolCatalog = carriedCatalog(transformedPrompt.systemPrompt);
+				setPruneToolDescriptions(inlineToolDescriptors && toolCatalog !== undefined);
+				return { ...transformedPrompt, toolCatalog };
+			}
+			const customPrompt =
+				typeof options.systemPrompt === "function"
+					? options.systemPrompt(transformedPrompt.systemPrompt)
+					: options.systemPrompt;
+			const customSystemPrompt = typeof customPrompt === "string" ? [customPrompt] : customPrompt;
+			const toolCatalog = carriedCatalog(customSystemPrompt);
 			setPruneToolDescriptions(inlineToolDescriptors && toolCatalog !== undefined);
+			const defaultSystemBlockPreserved = customSystemPrompt[0] === transformedPrompt.systemPrompt[0];
+			const dynamicParts: DynamicPromptPart[] =
+				typeof options.systemPrompt === "function"
+					? transformedPrompt.dynamicParts.filter(
+							part => defaultSystemBlockPreserved || part.providerBlockIndex !== 0,
+						)
+					: [];
+			if (
+				typeof options.systemPrompt === "function" &&
+				customSystemPrompt.length > transformedPrompt.systemPrompt.length
+			) {
+				for (const [index, text] of customSystemPrompt.slice(transformedPrompt.systemPrompt.length).entries()) {
+					dynamicParts.push({
+						id: index === 0 ? "append-system-prompt" : `append-system-prompt-${index + 1}`,
+						source: "append-system-prompt",
+						providerBlockIndex: transformedPrompt.systemPrompt.length + index,
+						text,
+					});
+				}
+			}
 			return {
-				systemPrompt: promptBlocks,
+				...transformedPrompt,
+				systemPrompt: customSystemPrompt,
 				// The viewer attributes only default blocks the callback left unchanged.
 				sources: defaultPrompt.sources,
 				toolCatalog,
+				dynamicParts,
 			};
-		};
+		}) satisfies SystemPromptRebuilder;
 
 		const toolNamesFromRegistry = Array.from(toolRegistry.keys());
 		const explicitlyRequestedToolNames = options.toolNames ? normalizeToolNames(options.toolNames) : undefined;
@@ -5430,7 +5565,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		}
 
 		setSessionActiveToolNames(initialToolNames);
-		const { systemPrompt, sources: systemPromptSources } = await logger.time(
+		const systemPromptResult = await logger.time(
 			"buildSystemPrompt",
 			rebuildSystemPrompt,
 			initialToolNames,
@@ -5438,6 +5573,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			toolSession.toolCommands,
 			options.initialSkillVisibility?.promptHiddenNames,
 		);
+		const { systemPrompt, sources: systemPromptSources } = systemPromptResult;
 
 		const promptTemplates = await promptTemplatesPromise;
 		toolSession.promptTemplates = promptTemplates;
@@ -5553,7 +5689,12 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		// Only the main loop journals its reminders in the session.
 		const createTransformProviderContext = (journal?: DateCwdReminderJournal) => {
 			const dateCwdReminder = new DateCwdReminderInjector(journal);
-			return async (context: Context, transformModel: Model, signal?: AbortSignal): Promise<Context> => {
+			return async (
+				context: Context,
+				transformModel: Model,
+				signal?: AbortSignal,
+				preview?: boolean,
+			): Promise<Context> => {
 				// First, so the obfuscator also redacts secrets a description read off an image.
 				let transformed = await imageDescriptions.transform(context, transformModel, signal);
 				// Before the obfuscator, so it also redacts the source paths the dropped recordings' notes name.
@@ -5598,7 +5739,12 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				// Keep per-request volatility out of the system prompt: the date/cwd
 				// reminder rides on the first user turn so open-weight providers keep
 				// their tool-schema prefix cache (#7404).
-				return dateCwdReminder.transform(
+				// Preview restores earlier placements in a disposable injector without
+				// teaching the live injector or its journal about a request never sent.
+				const reminder = preview
+					? new DateCwdReminderInjector(journal ? { load: () => journal.load(), record: () => {} } : undefined)
+					: dateCwdReminder;
+				return reminder.transform(
 					transformed,
 					formatLocalCalendarDate(),
 					normalizePromptPath(sessionManager.getCwd()),
@@ -5659,6 +5805,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		let notifyFirstChatDispatch = options.onFirstChatDispatch;
 		// Consumed by the first main-loop request, the only one that can share a head still being written.
 		let promptCacheMember = options.promptCacheMember;
+		let providerContextCaptured = false;
 		// Shared, settings-aware stream wrapper used by the main agent, advisor,
 		// and side-channel requests (`/btw`, `/omfg`, IRC auto-replies, handoff).
 		// Keeps configured thinking budgets, Kimi format, OpenRouter sticky-routing
@@ -5744,11 +5891,49 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		// full settings budget table, including levels the user never set. Advisors
 		// call `settingsAwareStreamFn` directly so those unset levels stay off the
 		// request and the model keeps its own budget.
-		const conversationStreamFn: StreamFn = (streamModel, context, streamOptions) =>
-			settingsAwareStreamFn(streamModel, context, {
+		const resolveConversationStreamOptions = (streamOptions: SimpleStreamOptions | undefined): SimpleStreamOptions => ({
 				...streamOptions,
 				thinkingBudgets: streamOptions?.thinkingBudgets ?? cfgThinkingBudgets.get(settings),
-			});
+		});
+		const conversationStreamFn: StreamFn = (streamModel, context, streamOptions) =>
+			settingsAwareStreamFn(streamModel, context, resolveConversationStreamOptions(streamOptions));
+		const captureProviderContext = options.captureProviderContext;
+		// Use the same settings decorator with a capture-only sink, never the transport/concurrency wrappers.
+		const captureStreamFn = captureProviderContext
+			? createSettingsAwareStreamFn(settings, (streamModel, context, streamOptions) => {
+					if (!providerContextCaptured) {
+						providerContextCaptured = true;
+						captureProviderContext(context, streamModel, streamOptions);
+					}
+					const stream = new AssistantMessageEventStream();
+					const text = "Provider request captured.";
+					const message: AssistantMessage = {
+						role: "assistant",
+						content: [{ type: "text", text }],
+						api: streamModel.api,
+						provider: streamModel.provider,
+						model: streamModel.id,
+						usage: {
+							input: 0,
+							output: 0,
+							cacheRead: 0,
+							cacheWrite: 0,
+							totalTokens: 0,
+							cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+						},
+						stopReason: "stop",
+						timestamp: Date.now(),
+					};
+					queueMicrotask(() => {
+						stream.push({ type: "start", partial: message });
+						stream.push({ type: "text_start", contentIndex: 0, partial: message });
+						stream.push({ type: "text_delta", contentIndex: 0, delta: text, partial: message });
+						stream.push({ type: "text_end", contentIndex: 0, content: text, partial: message });
+						stream.push({ type: "done", reason: "stop", message });
+					});
+					return stream;
+				})
+			: undefined;
 		const persistentThinking = new PersistentThinking({ root: !isSubagentSession, deadline: options.deadline });
 		if (options.persistentThinkingSource)
 			persistentThinking.inherit(options.persistentThinkingSource, providerSessionId);
@@ -5836,6 +6021,12 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				// A collab guest's replica sends nothing: continue, retry and queued input reach the loop without a prompt.
 				if (session.isCollabReplica) return Promise.reject(new CollabReplicaTurnError());
 				options.assertDispatchModel?.(streamModel);
+				// Capture shapes the request through the dispatch owner, so previews include the persistent-thinking
+				// projection, but must not promote sibling cache keys, redeem credits, dispatch, or warm the cache.
+				if (captureStreamFn) {
+					const captured = session.prepareConversationRequest(streamModel, context, streamOptions ?? {});
+					return captureStreamFn(streamModel, captured.context, resolveConversationStreamOptions(captured.options));
+				}
 				// The loop checks the cap before each request, but a side request can finish
 				// in between: refuse here, as this run's refusal, before announcing a dispatch.
 				const refusal = currentCostGate()?.check();
@@ -6324,6 +6515,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			inheritedSessionAgents: options.inheritedSessionAgents,
 			promptTemplates,
 			slashCommands,
+			routines,
 			extensionRunner,
 			getEvalPreludes,
 			evalToolSession: toolSession,
@@ -6391,6 +6583,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			rebuildSystemPrompt,
 			modelInstructions: selectModelInstructions,
 			systemPromptSources,
+			initialSystemPromptResult: systemPromptResult,
 			getToolCommandEntries: () => (toolSession.toolCommands ? toolCommandEntries(toolSession.toolCommands) : []),
 			toolCommands: toolSession.toolCommands,
 			presentationPinnedToolNames,
@@ -7024,7 +7217,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		}
 
 		const prewarmModel = session.model;
-		if (prewarmModel?.api === "openai-codex-responses") {
+		if (!options.captureProviderContext && prewarmModel?.api === "openai-codex-responses") {
 			// `.api` equality doesn't narrow the generic; the guard makes this cast sound.
 			const codexModel = prewarmModel as Model<"openai-codex-responses">;
 			if (isOpenAICodexWebSocketPreferred(codexModel, { preferWebsockets: session.preferWebsockets })) {
@@ -7457,6 +7650,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 						}
 					}
 				: undefined,
+			systemPromptResult,
 			eventBus,
 			subagentEventBus,
 		};

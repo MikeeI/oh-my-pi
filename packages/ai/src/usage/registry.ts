@@ -14,6 +14,7 @@ import { kimiGlobalUsageProvider, kimiRankingStrategy, kimiUsageProvider } from 
 import { kiroRankingStrategy, kiroUsageProvider } from "./kiro";
 import { museCodeUsageProvider } from "./muse-code";
 import { minimaxCodeUsageProvider } from "./minimax-code";
+import { mistralUsageProvider } from "./mistral";
 import { neuralwattUsageProvider } from "./neuralwatt";
 import { ollamaCloudUsageProvider, ollamaUsageProvider } from "./ollama";
 import { codexRankingStrategy, openaiCodexUsageProvider } from "./openai-codex";
@@ -53,6 +54,7 @@ export const DEFAULT_USAGE_PROVIDERS: readonly UsageProvider[] = [
 	devinUsageProvider,
 	fireworksNexusUsageProvider,
 	charmHyperUsageProvider,
+	mistralUsageProvider,
 	commandCodeUsageProvider,
 	kiroUsageProvider,
 	stencilUsageProvider,

@@ -56,7 +56,7 @@ import {
 	type SetSessionModeResponse,
 	type Usage,
 } from "@oh-my-pi/pi-utils/acp";
-import { disableProvider, enableProvider } from "../../capability";
+import { disableProvider, enableProvider, reset as resetCapabilities } from "../../capability";
 import acpPlanNotApprovedPrompt from "../../prompts/system/acp-plan-not-approved.md" with { type: "text" };
 import { formatModelStringWithRouting, resolveExactModelIdentity } from "../../config/model-resolver";
 import { Settings } from "../../config/settings";
@@ -3202,12 +3202,15 @@ export class AcpAgent implements Agent {
 		});
 	}
 
-	async #emitAvailableCommandsUpdate(record: ManagedSessionRecord): Promise<void> {
+	async #emitAvailableCommandsUpdate(
+		record: ManagedSessionRecord,
+		availableCommands?: AvailableCommand[],
+	): Promise<void> {
 		await this.#connection.sessionUpdate({
 			sessionId: record.protocolSessionId,
 			update: {
 				sessionUpdate: "available_commands_update",
-				availableCommands: await this.#buildAvailableCommands(record.session),
+				availableCommands: availableCommands ?? (await this.#buildAvailableCommands(record.session)),
 			},
 		});
 	}
@@ -3223,9 +3226,11 @@ export class AcpAgent implements Agent {
 		const cwd = record.session.sessionManager.getCwd();
 		const projectPath = await resolveActiveProjectRegistryPath(cwd);
 		clearPluginRootsAndCaches(projectPath ? [projectPath] : undefined);
-		await refreshAgentDiscovery(cwd, record.session.effectiveExtensionRoots);
-		await record.session.refreshSkillsAndCommands();
-		await this.#trackCommandDelivery(turn, () => this.#emitAvailableCommandsUpdate(record));
+		await refreshAgentDiscovery(cwd, record.session.effectiveExtensionRoots, record.session.settings.getAgentDir());
+		resetCapabilities();
+		await record.session.refreshSkills();
+		const availableCommands = await this.#buildAvailableCommands(record.session);
+		await this.#trackCommandDelivery(turn, () => this.#emitAvailableCommandsUpdate(record, availableCommands));
 	}
 
 	async #emitEndOfTurnUpdates(record: ManagedSessionRecord, promptTurn: PromptTurnState): Promise<void> {
