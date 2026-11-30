@@ -47,14 +47,17 @@ function link(cx: PaintContext, row: ReadTermRow, text: string): string {
 	return webLink(cx, text, row.link?.url);
 }
 
-/** A read's path: dim directory, the name in the file color (a URL whole), muted selectors, then the notes. */
+/**
+ * A read's path: dim directory, the name in the file color (a URL whole), muted selectors, then the notes.
+ * Single-row and preview heads append their exact Read-token total; tree rows carry none.
+ */
 function readPath(cx: PaintContext, row: ReadTermRow): string {
 	const theme = cx.theme;
 	let out = row.path
 		? link(cx, row, row.url ? theme.fg("customMessageLabel", row.path) : pathText(theme, row.path))
 		: theme.fg("toolOutput", "…");
 	if (row.selectors) out += theme.fg("muted", row.selectors);
-	return out + notes(cx, row);
+	return out + notes(cx, row) + (row.tokens ? theme.fg("dim", ` · ${row.tokens}`) : "");
 }
 
 function notes(cx: PaintContext, row: ReadTermRow): string {
@@ -139,9 +142,17 @@ function paintReadGroup(node: UiNode, cx: PaintContext): Block {
 			);
 			for (const usage of single.usage) rows.push(...hangingWrap(indent, indent, theme.fg("dim", usage), width));
 		}
+		// Previews of one file merged into one row get the aggregate above their per-call heads.
+		if (term.tokens) rows.push(...wrap(`${pad}${bullet} ${title(cx)}${theme.fg("dim", ` · ${term.tokens}`)}`, width));
 		return { rows: [...rows, ...previews] };
 	}
-	const rows = hangingWrap(bulletPrefix, bulletHang, `${title(cx)}${theme.fg("dim", ` (${term.count})`)}`, width);
+	const total = term.tokens ? ` · ${term.tokens}` : "";
+	const rows = hangingWrap(
+		bulletPrefix,
+		bulletHang,
+		`${title(cx)}${theme.fg("dim", ` (${term.count})${total}`)}`,
+		width,
+	);
 	const tree = term.tree ?? [];
 	const branch = theme.symbols.symbol("tree.branch");
 	const last = theme.symbols.symbol("tree.last");

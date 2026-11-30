@@ -9,7 +9,8 @@
 import * as readline from "node:readline";
 import { getOAuthProviders, isLoginListed } from "@oh-my-pi/pi-ai";
 import { LoginCancelledError } from "@oh-my-pi/pi-ai/error";
-import { APP_NAME, getProjectDir } from "@oh-my-pi/pi-utils";
+import { getProjectDir } from "@oh-my-pi/pi-utils";
+import { APP_DISPLAY_NAME as APP_NAME } from "../app-version";
 import chalk from "@oh-my-pi/pi-utils/chalk";
 import { connectedProviderName } from "../modes/view-model/chrome/format";
 import { ModelRegistry } from "../config/model-registry";
