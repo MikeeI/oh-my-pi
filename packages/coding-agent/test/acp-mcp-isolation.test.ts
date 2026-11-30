@@ -6,6 +6,7 @@ import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { createAcpSessionFactory } from "@oh-my-pi/pi-coding-agent/main";
 import type { CreateAgentSessionOptions, CreateAgentSessionResult } from "@oh-my-pi/pi-coding-agent/sdk";
 import type { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
+import { buildSystemPrompt } from "@oh-my-pi/pi-coding-agent/system-prompt";
 import { EventBus } from "@oh-my-pi/pi-coding-agent/utils/event-bus";
 import { TempDir } from "@oh-my-pi/pi-utils";
 import { createInMemoryAuthStorage } from "./helpers/agent-session-setup";
@@ -18,6 +19,12 @@ afterAll(() => {
 });
 
 type FactoryOptions = Parameters<typeof createAcpSessionFactory>[0];
+
+function applySystemPromptOverride(options: CreateAgentSessionOptions): string[] {
+	if (typeof options.systemPrompt !== "function") throw new Error("Expected a system prompt override function");
+	const prompt = options.systemPrompt(["Built-in base", "Built-in project"]);
+	return typeof prompt === "string" ? [prompt] : prompt;
+}
 
 function factory(dir: TempDir, overrides: Pick<FactoryOptions, "createSession"> & Partial<FactoryOptions>) {
 	return createAcpSessionFactory({
@@ -160,5 +167,72 @@ describe("createAcpSessionFactory scope rebuild after discovery", () => {
 		await Bun.sleep(0);
 
 		expect(scopeWrites).toEqual([["a"]]);
+	});
+});
+
+describe("createAcpSessionFactory system prompts per workspace", () => {
+	it("resolves the target workspace template and append instead of launch-cwd sources", async () => {
+		using dir = TempDir.createSync("@pi-acp-system-prompt-");
+		const workspace = dir.join("workspace");
+		const templatePath = `${workspace}/.omp/SYSTEM.template.md`;
+		await Bun.write(templatePath, "Workspace template {{cwd}}");
+		await Bun.write(`${workspace}/.omp/APPEND_SYSTEM.md`, "Workspace append");
+		const createSession = recordCreation();
+		await factory(dir, {
+			baseOptions: {
+				systemPrompt: () => ["Launch-cwd raw"],
+				systemPromptTemplate: "Launch-cwd template",
+			},
+			createSession,
+		})(workspace);
+
+		const [options] = createSession.mock.calls[0];
+		expect(options.systemPromptTemplate).toBe(templatePath);
+		expect(applySystemPromptOverride(options)).toEqual(["Built-in base", "Built-in project", "Workspace append"]);
+	});
+
+	it("keeps explicit CLI sources above target workspace discovery", async () => {
+		using dir = TempDir.createSync("@pi-acp-system-prompt-explicit-");
+		const workspace = dir.join("workspace");
+		await Bun.write(`${workspace}/.omp/SYSTEM.template.md`, "Workspace template {{cwd}}");
+		await Bun.write(`${workspace}/.omp/APPEND_SYSTEM.md`, "Workspace append");
+		const createSession = recordCreation();
+		await factory(dir, {
+			systemPromptSource: "Explicit raw {{cwd}}",
+			appendSystemPromptSource: "Explicit append {{cwd}}",
+			createSession,
+		})(workspace);
+
+		const [options] = createSession.mock.calls[0];
+		expect(options.systemPromptTemplate).toBeUndefined();
+		expect(applySystemPromptOverride(options)).toEqual([
+			"Explicit raw {{cwd}}",
+			"Built-in project",
+			"Explicit append {{cwd}}",
+		]);
+	});
+
+	it("fails session creation when the selected workspace template is malformed", async () => {
+		using dir = TempDir.createSync("@pi-acp-system-prompt-malformed-");
+		const workspace = dir.join("workspace");
+		const template = `${workspace}/.omp/SYSTEM.template.md`;
+		await Bun.write(template, "{% if cwd %}");
+		const createSession = recordCreation({}, options => {
+			expect(options.systemPromptTemplate).toBe(template);
+		});
+		const open = factory(dir, {
+			createSession: async options => {
+				await buildSystemPrompt({
+					cwd: workspace,
+					systemPromptTemplate: options.systemPromptTemplate,
+					contextFiles: [],
+					skills: [],
+					rules: [],
+					toolNames: ["read"],
+				});
+				return createSession(options);
+			},
+		});
+		await expect(open(workspace)).rejects.toThrow(template);
 	});
 });

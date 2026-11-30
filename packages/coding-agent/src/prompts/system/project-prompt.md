@@ -30,30 +30,6 @@ Before changes in these directories, MUST read:
 {% if contextFiles or agentsMdSearch.files %}
 Context files above auto-loaded. NEVER `grep`/`glob` for `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, or similar agent/context files: relevant files already in context; others noise.
 {% endif %}
-
-{% if includeWorkspaceTree and workspaceTree.rendered %}
-<workspace-tree>
-Working-directory layout: newest mtime first; depth ≤ 3.
-{{workspaceTree.rendered}}
-{% if workspaceTree.truncated and "glob" in tools and "read" in tools %}
-Some entries elided to shorten tree — use `{{toolRefs.glob}}`/`{{toolRefs.read}}` to drill in.
-{% endif %}
-</workspace-tree>
-{% endif %}
-{% if additionalWorkspaceRoots %}
-<workspace-roots>
-{% set pathTools %}
-{% for name in ["read", "grep", "glob", "edit"] if name in tools sep "/" %}`{{ toolRefs[name] }}`{% endfor %}
-{% endset %}
-Additional workspace directories. This CURRENT workspace state supersedes workspace changes mentioned earlier in the conversation. {% if pathTools %}Use absolute paths under these roots to {{ pathTools }}. {% endif %}Manage with `/add-dir` and `/remove-dir`; `/dirs` lists them.
-{% for workspace_root in additionalWorkspaceRoots %}
-- {{ workspace_root }}
-{% endfor %}
-</workspace-roots>
-{% endif %}
-{% if activeRepoContext %}
-{{activeRepoContext}}
-{% endif %}
 </project-context>
 
 <critical>

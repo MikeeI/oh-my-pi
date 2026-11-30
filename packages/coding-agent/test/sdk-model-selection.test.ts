@@ -50,7 +50,7 @@ import * as discoveryModule from "@oh-my-pi/pi-coding-agent/task/discovery";
 import * as executorModule from "@oh-my-pi/pi-coding-agent/task/executor";
 import type { AgentDefinition } from "@oh-my-pi/pi-coding-agent/task/types";
 import { EventBus } from "@oh-my-pi/pi-coding-agent/utils/event-bus";
-import { removeSyncWithRetries, Snowflake } from "@oh-my-pi/pi-utils";
+import { getAgentDir, removeSyncWithRetries, Snowflake } from "@oh-my-pi/pi-utils";
 import { YAML } from "bun";
 import { createInMemoryAuthStorage } from "./helpers/agent-session-setup";
 import { bareSessionOptions } from "./helpers/sdk-bare-session";
@@ -129,6 +129,9 @@ const usage = (state: UsageState, credentialId = 1) => ({
 });
 const usageSettings = (policy: string, task?: string) =>
 	withRoles(task ? { task } : {}, { "retry.usageAwareFallback": true, "retry.usageReservePolicy": policy });
+
+// Keep this fixture discovery-only when upstream adds production Codex models to the bundled catalog.
+const COLD_DEFAULT_MODEL_ID = "gpt-6.1-sol-cold-discovery-fixture";
 
 describe("createAgentSession deferred model pattern resolution", () => {
 	let tempDir: string;
@@ -439,7 +442,7 @@ describe("createAgentSession deferred model pattern resolution", () => {
 	});
 
 	test("lets a child task spawn a model agent inherited from its parent", async () => {
-		const bundledTask = getBundledAgent("task");
+		const bundledTask = getBundledAgent("task", getAgentDir());
 		if (!bundledTask) throw new Error("Expected bundled task agent");
 		const modelAgent: AgentDefinition = { ...bundledTask, name: "m1", model: [RUNTIME] };
 		vi.spyOn(discoveryModule, "discoverAgents").mockResolvedValue({ agents: [bundledTask], projectAgentsDir: null });
@@ -601,6 +604,72 @@ describe("createAgentSession deferred model pattern resolution", () => {
 		await result.startBackgroundModelDiscovery?.();
 		expect(fetches).toBe(1);
 		expect(env.modelRegistry.find("deferred-runtime-provider", "deferred-runtime-model")).toBeDefined();
+	});
+
+	// Built-in account discovery is not part of getDiscoverableProviders().
+	// A cold configured default must still beat a competing authenticated model.
+	function builtinDefaultOptions(discoveredModels: string[]) {
+		const authStorage = createInMemoryAuthStorage();
+		authStoragesToClose.push(authStorage);
+		authStorage.keys.setRuntime("openai-codex", "codex-test-token");
+		authStorage.keys.setRuntime("deepseek", "deepseek-test-key");
+		const settings = Settings.isolated({
+			modelRoles: { default: `openai-codex/${COLD_DEFAULT_MODEL_ID}:xhigh` },
+			enabledModels: [`openai-codex/${COLD_DEFAULT_MODEL_ID}`, "deepseek/deepseek-v4-pro"],
+			disabledProviders: ["ollama", "lm-studio", "llama.cpp"],
+			"retry.modelFallback": false,
+		});
+		const discoveryFetch: FetchImpl = async input => {
+			const url = new URL(String(input));
+			if (url.hostname === "chatgpt.com" && url.pathname.endsWith("/models")) {
+				return Response.json({
+					models: discoveredModels.map(slug => ({
+						slug,
+						supported_in_api: true,
+						default_reasoning_level: "high",
+						supported_reasoning_levels: ["low", "medium", "high", "xhigh"],
+					})),
+				});
+			}
+			return new Response("not found", { status: 404 });
+		};
+		const modelRegistry = new ModelRegistry(authStorage, path.join(tempDir, "models.yml"), {
+			settings,
+			fetch: discoveryFetch,
+		});
+		return {
+			...bareSessionOptions(),
+			authStorage,
+			modelRegistry,
+			settings,
+			extensions: [],
+			hasUI: true,
+		};
+	}
+
+	test("awaits cold built-in default discovery instead of starting on another provider", async () => {
+		const { session } = await createAgentSession(builtinDefaultOptions([COLD_DEFAULT_MODEL_ID]));
+		try {
+			expect(session.model?.provider).toBe("openai-codex");
+			expect(session.model?.id).toBe(COLD_DEFAULT_MODEL_ID);
+			expect(session.thinkingLevel).toBe(Effort.XHigh);
+		} finally {
+			await session.dispose();
+		}
+	});
+
+	test("rejects an unresolved configured default instead of using another authenticated provider", async () => {
+		const startup = createAgentSession(builtinDefaultOptions([]));
+		try {
+			await expect(startup).rejects.toThrow(
+				`Configured default model "openai-codex/${COLD_DEFAULT_MODEL_ID}:xhigh" could not be resolved after discovery`,
+			);
+		} finally {
+			await startup.then(
+				result => result.session.dispose(),
+				() => undefined,
+			);
+		}
 	});
 
 	test("preserves an explicit model when a reused registry already finished discovery", async () => {
@@ -1122,21 +1191,14 @@ describe("createAgentSession deferred model pattern resolution", () => {
 
 	test.each([
 		// Not in the catalog at all.
-		["anthropic/claude-sonnet-9-9", "not found"],
+		"anthropic/claude-sonnet-9-9",
 		// In the catalog, but its provider has no credentials here.
-		["google/gemini-2.5-pro", "is unavailable (no credentials, or not in enabledModels)"],
-	] as const)(
-		"names a configured default %s that does not resolve instead of switching silently",
-		async (configured, reason) => {
-			const { session, modelFallbackMessage } = await start({
-				...authed(["anthropic"]),
-				settings: withRoles({ default: configured }),
-			});
-			expect(session.model).toBeDefined();
-			expect(modelFallbackMessage).toContain(`Default model ${configured} ${reason}`);
-			expect(modelFallbackMessage).toContain(`${modelKey(session.model)}`);
-		},
-	);
+		"google/gemini-2.5-pro",
+	] as const)("rejects an unavailable configured default %s instead of switching silently", async configured => {
+		await expect(start({ ...authed(["anthropic"]), settings: withRoles({ default: configured }) })).rejects.toThrow(
+			`Configured default model "${configured}" could not be resolved after discovery`,
+		);
+	});
 
 	test("refreshes cached llama.cpp vision metadata for the startup default model", async () => {
 		writeCache("llama.cpp", [cachedModel("llama.cpp", "vision-model", "http://127.0.0.1:8080")]);
@@ -1242,28 +1304,25 @@ describe("createAgentSession deferred model pattern resolution", () => {
 			hasUI: true,
 			parts: [RESTORE_FAILED],
 		},
-		{
-			name: "keeps the restore failure when the settings default is also stale on interactive resume",
-			hasUI: true,
-			staleDefault: true,
-			parts: [RESTORE_FAILED, "Default model anthropic/claude-sonnet-9-9 not found"],
-		},
 		{ name: "honors an explicit model instead of the unavailable saved model", explicitModel: true },
 		{ name: "honors an explicit modelPattern instead of the unavailable saved model", modelPattern: SONNET },
-	])("$name", async ({ hasUI, staleDefault, parts, explicitModel, modelPattern }) => {
+	])("$name", async ({ hasUI, parts, explicitModel, modelPattern }) => {
 		const { session, modelFallbackMessage } = await start({
 			...resumeOptions(),
 			hasUI,
 			modelPattern,
 			...(explicitModel ? { model: sonnet() } : {}),
-			...(staleDefault
-				? { settings: Settings.isolated({ modelRoles: { default: "anthropic/claude-sonnet-9-9" } }) }
-				: {}),
 		});
-		if (staleDefault) expect(session.model).toBeDefined();
-		else expect(modelKey(session.model)).toBe(SONNET);
+		expect(modelKey(session.model)).toBe(SONNET);
 		if (parts) for (const part of parts) expect(modelFallbackMessage).toContain(part);
 		else expect(modelFallbackMessage).toBeUndefined();
+	});
+
+	test("rejects interactive resume when both the saved model and configured default are unavailable", async () => {
+		const configured = "anthropic/claude-sonnet-9-9";
+		await expect(
+			start({ ...resumeOptions(), hasUI: true, settings: withRoles({ default: configured }) }),
+		).rejects.toThrow(`Configured default model "${configured}" could not be resolved after discovery`);
 	});
 
 	test.each([
@@ -1428,15 +1487,15 @@ describe("createAgentSession deferred model pattern resolution", () => {
 		expect(cfgDisabledProviders.get(settings)).toEqual(["github-copilot"]);
 
 		// Only anthropic has credentials, and the path allows only openai-codex: nothing is usable.
-		const { session, modelFallbackMessage } = await start({
-			...authed(["anthropic"]),
-			cwd,
-			agentDir,
-			settings,
-			workspaceTree: { rootPath: cwd, rendered: ".\n", truncated: false, totalLines: 1, agentsMdFiles: [] },
-		});
-		expect(session.model).toBeUndefined();
-		expect(modelFallbackMessage).toBeDefined();
+		await expect(
+			start({
+				...authed(["anthropic"]),
+				cwd,
+				agentDir,
+				settings,
+				workspaceTree: { rootPath: cwd, rendered: ".\n", truncated: false, totalLines: 1, agentsMdFiles: [] },
+			}),
+		).rejects.toThrow('Configured default model "github-copilot/gpt-5.5" could not be resolved after discovery');
 	});
 
 	test("a subagent with its own compaction override does not inherit a model's compaction-point opt-in", async () => {

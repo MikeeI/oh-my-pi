@@ -128,10 +128,14 @@ describe("runSubprocess parent-discovery pass-through (issue #2190)", () => {
 			const forwarded = spy.mock.calls[index]?.[0];
 			expect(forwarded?.toolNames).toEqual(tools);
 			if (peers === undefined) continue;
-			const prompt = forwarded?.systemPrompt;
-			const resolved = typeof prompt === "function" ? prompt(["default"]) : prompt;
-			const text = Array.isArray(resolved) ? resolved.join("\n") : (resolved ?? "");
-			expect(text.includes("# Peers")).toBe(peers);
+			const transform = forwarded?.systemPromptTransform;
+			if (!transform) throw new Error("Expected a subagent prompt transform");
+			const { systemPrompt } = transform({
+				systemPrompt: ["default"],
+				dynamicParts: [],
+				toolCommandCatalogNames: [],
+			});
+			expect(systemPrompt.join("\n").includes("# Peers")).toBe(peers);
 		}
 	});
 
