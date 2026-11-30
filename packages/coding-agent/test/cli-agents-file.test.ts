@@ -53,8 +53,8 @@ describe("parseArgs — process-scoped prompt file flags", () => {
 	});
 
 	it("rejects missing values and conflicting block-zero overrides", () => {
-		expect(() => parseArgs(["--agents-file"])).toThrow("--agents-file requires a value");
-		expect(() => parseArgs(["--system-template"])).toThrow("--system-template requires a value");
+		expect(parseArgs(["--agents-file"]).invalidFlagValues).toEqual(["--agents-file requires a value"]);
+		expect(parseArgs(["--system-template"]).invalidFlagValues).toEqual(["--system-template requires a value"]);
 		expect(() => parseArgs(["--system-prompt", "raw", "--system-template", "template.md"])).toThrow(
 			"--system-prompt cannot be combined with --system-template",
 		);
