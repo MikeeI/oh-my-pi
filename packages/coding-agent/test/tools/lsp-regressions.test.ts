@@ -9,6 +9,7 @@ import { validateToolArguments } from "@oh-my-pi/pi-ai/utils/validation";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { preloadPluginRoots } from "@oh-my-pi/pi-coding-agent/discovery/helpers";
 import { rejectionOf, trackUnhandled } from "../helpers/rejection";
+import { restoreEnvValue } from "../helpers/settings-test-state";
 import { createLspWritethrough, LspTool } from "@oh-my-pi/pi-coding-agent/lsp";
 import * as lspClient from "@oh-my-pi/pi-coding-agent/lsp/client";
 import * as lspConfig from "@oh-my-pi/pi-coding-agent/lsp/config";
@@ -420,19 +421,26 @@ function diag(message: string, line = 0, severity: Diagnostic["severity"] = 1): 
  */
 let lspHomeOverride: string | undefined;
 let lspOriginalHome: string | undefined;
+let lspOriginalAgentDir: string | undefined;
 
 beforeEach(() => {
 	lspOriginalHome = process.env.HOME;
+	lspOriginalAgentDir = process.env.PI_CODING_AGENT_DIR;
 	lspHomeOverride = fs.mkdtempSync(path.join(os.tmpdir(), "omp-lsp-test-home-"));
 	process.env.HOME = lspHomeOverride;
 	// Bun's os.homedir() reads the passwd entry rather than $HOME, so the env
 	// var alone does not redirect the config walk.
 	vi.spyOn(os, "homedir").mockReturnValue(lspHomeOverride);
+	// The agent dir is resolved once at module load, before the spy above, so it
+	// still named the operator's ~/.omp/agent (and its .lsp.json) without this.
+	piUtils.setAgentDir(path.join(lspHomeOverride, ".omp", "agent"));
 });
 
 afterEach(() => {
 	if (lspOriginalHome === undefined) delete process.env.HOME;
 	else process.env.HOME = lspOriginalHome;
+	restoreEnvValue("PI_CODING_AGENT_DIR", lspOriginalAgentDir);
+	piUtils.__resetDirsFromEnvForTests();
 	if (lspHomeOverride) fs.rmSync(lspHomeOverride, { recursive: true, force: true });
 	lspHomeOverride = undefined;
 });
@@ -1951,6 +1959,32 @@ describe("lsp regressions", () => {
 		for (const fragment of text) expect(textResult(result)).toContain(fragment);
 	});
 
+	it("rename_file with apply:false previews edits without filesystem changes", async () => {
+		const source = path.join(cwd, "src", "old.ts");
+		const dest = path.join(cwd, "src", "new.ts");
+		const original = "export const value = 42;\n".repeat(9);
+		await Bun.write(source, original);
+		renameServer({
+			result: {
+				changes: {
+					[fileToUri(source)]: Array.from({ length: 9 }, (_, line) => ({
+						range: { start: { line, character: 13 }, end: { line, character: 18 } },
+						newText: line === 0 ? "renamed\r\nValue\rTail\nEnd" : `renamedValue${line + 1}`,
+					})),
+				},
+			},
+		});
+		const output = textResult(await renameFile(source, dest, false));
+		expect(output).toContain("old.ts: 9 edits");
+		expect(output).toContain("line 1:14");
+		expect(output).toContain('"renamed\\r\\nValue\\rTail\\nEnd"');
+		expect(output).not.toContain("\r");
+		expect(output).toContain("INCOMPLETE preview: showing 8/9 text edits; 1 omitted");
+		expect(output).not.toContain('"renamedValue9"');
+		expect(await Bun.file(source).text()).toBe(original);
+		expect(await Bun.file(dest).exists()).toBe(false);
+	});
+
 	it("rename_file enumerates every file inside a directory rename", async () => {
 		const srcDir = path.join(cwd, "old");
 		const dstDir = path.join(cwd, "new");
@@ -2212,6 +2246,56 @@ describe("lsp regressions", () => {
 		const references = await runLsp({ action: "references", file: definition, line: 1, symbol: "target" });
 		expect(references).toContain("consumer.py:6");
 		expect(references).not.toContain("consumer.py:4");
+	});
+
+	it("searches workspace symbols by `symbol` when `query` is omitted", async () => {
+		const tempDir = TempDir.createSync("@omp-lsp-workspace-symbol-fallback-");
+		const definitionPath = path.join(tempDir.path(), "target.py");
+		const receivedQueries: string[] = [];
+		try {
+			await Bun.write(definitionPath, "def target():\n    return 1\n");
+			const serverConfig: ServerConfig = { command: "fake-pyls", fileTypes: ["py"], rootMarkers: [] };
+			installFakeLsp((message, srv) => {
+				if (message.method === "initialize") {
+					srv.send({
+						jsonrpc: "2.0",
+						id: message.id,
+						result: { capabilities: { workspaceSymbolProvider: true } },
+					});
+				} else if (message.method === "workspace/symbol") {
+					const params = message.params;
+					if (params && typeof params === "object" && "query" in params && typeof params.query === "string") {
+						receivedQueries.push(params.query);
+					}
+					const location = {
+						uri: Bun.pathToFileURL(definitionPath).href,
+						range: { start: { line: 0, character: 4 }, end: { line: 0, character: 10 } },
+					};
+					srv.send({ jsonrpc: "2.0", id: message.id, result: [{ name: "target", kind: 12, location }] });
+				} else if (message.method === "shutdown") {
+					srv.send({ jsonrpc: "2.0", id: message.id, result: null });
+				} else if (message.method === "exit") {
+					srv.exit(0);
+				}
+			});
+			vi.spyOn(lspConfig, "loadConfig").mockReturnValue({
+				servers: { "fake-pyls": serverConfig },
+				idleTimeoutMs: undefined,
+			});
+			const tool = new LspTool(makeLspSession(tempDir.path()));
+
+			const symbols = textResult(
+				await tool.execute("symbols", { action: "symbols", file: "*", symbol: "target#2" }),
+			);
+
+			expect(receivedQueries).toEqual(["target"]);
+			expect(symbols).toContain('matching "target"');
+			expect(symbols).toContain("target.py:1");
+		} finally {
+			configCache.delete(tempDir.path());
+			await lspClient.shutdownAll();
+			tempDir.removeSync();
+		}
 	});
 
 	describe("files in another checkout", () => {

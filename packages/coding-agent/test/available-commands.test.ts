@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildAvailableSlashCommands } from "@oh-my-pi/pi-coding-agent/slash-commands/available-commands";
+import type { Routine } from "@oh-my-pi/pi-coding-agent/extensibility/routines";
 
 type FileCommand = { name: string; description: string; content: string; source: string; argumentHint?: string };
 const custom = (name: string, description: string, path?: string, source = "project") => ({
@@ -7,20 +8,30 @@ const custom = (name: string, description: string, path?: string, source = "proj
 	command: { name, description },
 });
 
-async function build(session: Record<string, unknown>, fileCommands: FileCommand[] = []) {
-	const loaded: FileCommand[][] = [];
+async function build(session: Record<string, unknown>, fileCommands: FileCommand[] = [], routines: Routine[] = []) {
+	const loaded: Array<{ commands: FileCommand[]; routines: Routine[] }> = [];
 	const commands = await buildAvailableSlashCommands(
 		{
 			customCommands: [],
 			skills: [],
 			sessionManager: { getCwd: () => process.cwd() },
-			setSlashCommands: (commands: FileCommand[]) => loaded.push(commands),
+			setCommandCatalog: (commands: FileCommand[], routines: Routine[]) => loaded.push({ commands, routines }),
 			...session,
 		} as never,
 		async () => fileCommands,
+		async () => routines,
 	);
 	return { byName: Object.fromEntries(commands.map(command => [command.name, command])), loaded };
 }
+
+const review: Routine = {
+	name: "review-all",
+	description: "Run reviews",
+	path: "/tmp/review-all.yaml",
+	steps: [{ command: "notes" }],
+	level: "user",
+	_source: { provider: "test", providerName: "Test", path: "/tmp/review-all.yaml", level: "user" },
+};
 
 describe("buildAvailableSlashCommands", () => {
 	test("returns RPC-safe command metadata with stable sources", async () => {
@@ -44,9 +55,12 @@ describe("buildAvailableSlashCommands", () => {
 				skillsSettings: { enableSkillCommands: true },
 			},
 			fileCommands,
+			[review],
 		);
-		// File commands are loaded into the session before being advertised.
-		expect(loaded).toEqual([fileCommands]);
+		// The catalog must be committed as a pair before it is advertised.
+		expect(loaded).toEqual([{ commands: fileCommands, routines: [review] }]);
+		expect(byName[review.name]).toMatchObject({ description: review.description, source: "routine" });
+		expect(byName[review.name].input).toBeUndefined();
 
 		expect(byName.usage.subcommands).toContainEqual({ name: "show", description: "Show provider usage and limits" });
 		expect(byName.usage.subcommands).toContainEqual({
@@ -84,6 +98,19 @@ describe("buildAvailableSlashCommands", () => {
 			legacy: "custom",
 			notes: "file",
 		});
+	});
+
+	test("rejects a conflicting candidate before replacing the registered catalog", async () => {
+		const fileCommands = [{ name: "notes", description: "Open notes", content: "body", source: "test" }];
+		const committed: Array<{ commands: FileCommand[]; routines: Routine[] }> = [];
+		const session = {
+			setCommandCatalog: (commands: FileCommand[], routines: Routine[]) => committed.push({ commands, routines }),
+		};
+		await build(session, fileCommands, [review]);
+		await expect(build(session, fileCommands, [{ ...review, name: "notes" }])).rejects.toThrow(
+			"Routine /notes conflicts with existing slash command /notes",
+		);
+		expect(committed).toEqual([{ commands: fileCommands, routines: [review] }]);
 	});
 
 	test("does not advertise custom or file commands shadowed by a builtin alias", async () => {

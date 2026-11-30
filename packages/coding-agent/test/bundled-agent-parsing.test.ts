@@ -9,10 +9,18 @@ import {
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { getBundledAgent } from "@oh-my-pi/pi-coding-agent/task/agents";
 import { buildOutputValidator } from "@oh-my-pi/pi-coding-agent/tools/output-schema-validator";
+import { AUTO_THINKING } from "@oh-my-pi/pi-coding-agent/thinking/levels";
+import { getAgentDir } from "@oh-my-pi/pi-utils";
 
 describe("bundled agent parsing", () => {
+	it("resolves the bundled task agent as the configured task role with automatic effort", () => {
+		const task = getBundledAgent("task", getAgentDir());
+		expect(task?.model).toEqual(["@task"]);
+		expect(task?.thinkingLevel).toBe(AUTO_THINKING);
+	});
+
 	it("accepts security-reviewer findings with optional remediation metadata", () => {
-		const securityReviewer = getBundledAgent("security-reviewer");
+		const securityReviewer = getBundledAgent("security-reviewer", getAgentDir());
 		const findingValidator = buildOutputValidator(securityReviewer?.output).validator?.validateSection.get(
 			"findings",
 		);
@@ -54,7 +62,8 @@ describe("bundled agent parsing", () => {
 		});
 		const registry = { getAvailable: () => [gpt55] } as Parameters<typeof resolveModelOverride>[1];
 
-		const agent = getBundledAgent("reviewer");
+		const agent = getBundledAgent("reviewer", getAgentDir());
+		expect(agent?.thinkingLevel).toBeUndefined();
 		const patterns = resolveAgentModelPatterns({ agentModel: agent?.model, settings });
 		const resolved = resolveModelOverride(patterns, registry, settings);
 		expect(resolved.model?.provider).toBe("openai-codex");
@@ -80,7 +89,7 @@ describe("bundled agent parsing", () => {
 			["scout", "smol", "fast/hy3"],
 			["reviewer", "slow", "codex/sol"],
 		] as const) {
-			const agent = getBundledAgent(name);
+			const agent = getBundledAgent(name, getAgentDir());
 			expect(resolveAgentModelSelection({ agentModel: agent?.model, settings })).toEqual({
 				patterns: [model],
 				role,

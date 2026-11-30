@@ -354,6 +354,7 @@ const FIELD_RULES: Record<string, Rule> = {
 		"body",
 		"prompt",
 		"reply",
+		"commandInvocation",
 	]),
 	...fields("label", [
 		"title",

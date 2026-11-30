@@ -43,6 +43,16 @@ it("passes the in-process host pi module through every loader API", async () => 
 		),
 		writeModule("hook.ts", 'api.on("identity:event", async () => "ok");'),
 	]);
+	const legacyTool = project.join("legacy-tool.ts");
+	await Bun.write(
+		legacyTool,
+		`import { WaitTool } from "@mariozechner/pi-coding-agent/tools/wait";
+export default function(api) {
+	if (typeof WaitTool !== "function") throw new Error("legacy WaitTool subpath missing");
+	return { name: "legacy_import_tool", label: "Legacy tool", description: "Checks the legacy import",
+		parameters: api.zod.object({}), execute: async () => ({ content: [] }) };
+}`,
+	);
 
 	globalThis.__ompHostPiForLoaderIdentityTest = PiCodingAgent;
 	try {
@@ -50,9 +60,9 @@ it("passes the in-process host pi module through every loader API", async () => 
 		expect(extensions.errors).toEqual([]);
 		expect(extensions.extensions[0]?.commands.has("identity")).toBe(true);
 
-		const tools = await loadCustomTools([{ path: tool }], cwd, []);
+		const tools = await loadCustomTools([{ path: tool }, { path: legacyTool }], cwd, []);
 		expect(tools.errors).toEqual([]);
-		expect(tools.tools.map(tool => tool.tool.name)).toEqual(["identity_tool"]);
+		expect(tools.tools.map(tool => tool.tool.name)).toEqual(["identity_tool", "legacy_import_tool"]);
 
 		const commands = await loadCustomCommands({ cwd, agentDir });
 		expect(commands.errors.filter(error => error.path === command)).toEqual([]);

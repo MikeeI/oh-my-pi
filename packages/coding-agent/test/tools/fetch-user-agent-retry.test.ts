@@ -3,7 +3,11 @@ import * as path from "node:path";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import type { ToolSession } from "@oh-my-pi/pi-coding-agent/tools";
 import { ReadTool } from "@oh-my-pi/pi-coding-agent/tools/read";
+import { USER_AGENTS } from "@oh-my-pi/pi-coding-agent/web/read";
 import { loadPage } from "@oh-my-pi/pi-coding-agent/web/scrapers/types";
+
+// MOMP-READ-USER-AGENTS reorders identities; these cases key on position, not on upstream's curl-first order.
+const [FIRST_AGENT, SECOND_AGENT] = USER_AGENTS;
 
 function makeSession(): ToolSession {
 	const cwd = process.cwd();
@@ -33,7 +37,7 @@ const cloudflareChallenge = () =>
 	});
 const refused = () => new Response("Forbidden", { status: 403 });
 const unreachable = () => Promise.withResolvers<Response>().promise;
-const isCurl = (request: Request) => request.headers.get("user-agent")?.startsWith("curl/") ?? false;
+const usesFirstAgent = (request: Request) => request.headers.get("user-agent") === FIRST_AGENT;
 
 describe("read URL refused for one user agent", () => {
 	const servers: Bun.Server<undefined>[] = [];
@@ -59,13 +63,8 @@ describe("read URL refused for one user agent", () => {
 			"a 200 challenge page",
 			() => html('<html><body><form><input name="js_challenge" value="1"/></form></body></html>'),
 		],
-		// The next user agent is tried before waiting out a 429's Retry-After.
-		[
-			"a 429 with a long Retry-After",
-			() => new Response("Too Many Requests", { status: 429, headers: { "retry-after": "10" } }),
-		],
-	])("reads the page from the next user agent when curl gets %s", async (_name, refusal) => {
-		const base = serve(request => (isCurl(request) ? refusal() : html(ARTICLE)));
+	])("reads the page from the next user agent after %s", async (_name, refusal) => {
+		const base = serve(request => (usesFirstAgent(request) ? refusal() : html(ARTICLE)));
 		const started = performance.now();
 		const result = await new ReadTool(makeSession()).execute("call", { path: `${base}/filing.htm` });
 
@@ -74,10 +73,22 @@ describe("read URL refused for one user agent", () => {
 		expect(performance.now() - started).toBeLessThan(5_000);
 	});
 
-	it("still tries the last user agent when the one after curl's challenge gets an error page", async () => {
+	it("retries a throttled default identity once before trying the next identity", async () => {
+		const agents: (string | null)[] = [];
 		const base = serve(request => {
-			if (isCurl(request)) return jsChallenge();
-			if (request.headers.get("user-agent")?.includes("TextBot")) return new Response("Not Found", { status: 404 });
+			agents.push(request.headers.get("user-agent"));
+			return usesFirstAgent(request)
+				? new Response("Too Many Requests", { status: 429, headers: { "retry-after": "0" } })
+				: html(ARTICLE);
+		});
+		expect(await loadPage(`${base}/api`)).toMatchObject({ ok: true });
+		expect(agents).toEqual([FIRST_AGENT, FIRST_AGENT, SECOND_AGENT]);
+	});
+
+	it("tries the last user agent when the first two attempts fail differently", async () => {
+		const base = serve(request => {
+			if (usesFirstAgent(request)) return jsChallenge();
+			if (request.headers.get("user-agent") === SECOND_AGENT) return new Response("Not Found", { status: 404 });
 			return html(ARTICLE);
 		});
 		const result = await loadPage(`${base}/filing.htm`);
@@ -111,16 +122,30 @@ describe("read URL refused for one user agent", () => {
 			status: 403,
 		},
 	])(
-		"keeps curl's $blockedBy wall, never ok, when later user agents $later",
+		"keeps the first user agent's $blockedBy wall, never ok, when later user agents $later",
 		async ({ wall, refuse, stop, blockedBy, status }) => {
 			const url = `${serve((request, server) => {
-				if (isCurl(request)) return wall();
+				if (usesFirstAgent(request)) return wall();
 				if (stop) server.stop(true);
 				return refuse();
 			})}/canonical`;
 			expect(await loadPage(url)).toMatchObject({ blockedBy, ok: false, finalUrl: url, status });
 		},
 	);
+
+	it("retries an explicit User-Agent unchanged after the server's Retry-After", async () => {
+		const agents: (string | null)[] = [];
+		const base = serve(request => {
+			agents.push(request.headers.get("user-agent"));
+			return agents.length === 1
+				? new Response("Too Many Requests", { status: 429, headers: { "retry-after": "0" } })
+				: html(ARTICLE);
+		});
+		const result = await loadPage(`${base}/api`, { headers: { "User-Agent": FIRST_AGENT } });
+		expect(result.ok).toBe(true);
+		expect(result.content).toContain("Revenue grew in the quarter");
+		expect(agents).toEqual([FIRST_AGENT, FIRST_AGENT]);
+	});
 
 	it("sends a caller's own User-Agent once instead of repeating a refused request, whatever its spelling", async () => {
 		const agents: (string | null)[] = [];
