@@ -335,24 +335,40 @@ describe("anthropic head caching (general API-key path)", () => {
 		expect(stable(after)).toEqual(stable(first.body));
 	});
 
-	// Coding-agent layout: static prompt, cwd-derived project context, per-spawn role, recall.
-	it("anchors before the first volatile segment so blocks appended behind it stay out of the cached head", async () => {
-		const system = async (cwd: string, role: string) =>
-			textSystem(
-				await capture({
-					systemPrompt: [
-						"Static agent prompt.",
-						`<project-context>\n<file path="${cwd}/AGENTS.md">rules</file>\n</project-context>`,
-						role,
-						"<memories>\nrecall\n</memories>",
-					],
-				}),
-			);
-		const first = await system("/work/a", "Role: spawn 1");
-		const second = await system("/work/b", "Role: spawn 2");
-		expect(first.flatMap((block, index) => (hasCache(block) ? [index] : []))).toEqual([0]);
-		expect(second.flatMap((block, index) => (hasCache(block) ? [index] : []))).toEqual([0]);
-		expect(second[0]).toEqual(first[0]);
+	it("anchors the project context in an idle slot so same-cwd sessions read it", async () => {
+		const captureLayout = (cwd: string, tree: string, role: string, messages = CONTEXT.messages) =>
+			capture({
+				messages,
+				systemPrompt: [
+					"Static agent prompt.",
+					`<project-context>\n<file path="${cwd}/AGENTS.md">rules</file>\n</project-context>`,
+					`<workspace-context>\n<workspace-tree>\n${tree}\n</workspace-tree>\n</workspace-context>`,
+					role,
+					"<memories>\nrecall\n</memories>",
+				],
+			});
+		const sameCwd = [
+			await captureLayout("/work/a", "- a.ts", "Role: spawn 1"),
+			await captureLayout("/work/a", "- b.ts", "Role: spawn 2"),
+		];
+		const otherCwd = await captureLayout("/work/b", "- a.ts", "Role: spawn 1");
+		for (const body of [...sameCwd, otherCwd]) {
+			expect(cachedSystem(body)).toEqual([0, 1]);
+			expect((body.tools ?? []).some(hasCache)).toBe(true);
+			expect(countBreakpoints(body)).toBe(4);
+		}
+		const [first, second] = sameCwd.map(textSystem);
+		expect(second.slice(0, 2)).toEqual(first.slice(0, 2));
+		expect(textSystem(otherCwd)[0]).toEqual(first[0]);
+		// Later turns use both message breakpoints; those already cover the project context.
+		const multiTurn = await captureLayout("/work/a", "- a.ts", "Role: spawn 1", [
+			user("hello"),
+			reply("hi there"),
+			user("again"),
+		]);
+		expect(cachedSystem(multiTurn)).toEqual([0]);
+		expect((multiTurn.tools ?? []).some(hasCache)).toBe(true);
+		expect(countBreakpoints(multiTurn)).toBe(4);
 	});
 
 	// A message-prefix miss still reads tools + the whole system prompt from cache.

@@ -35,6 +35,16 @@ describe("flag consumption agrees with the restart tables", () => {
 		});
 	}
 
+	it.each(["--system-template", "--agents-file"])("%s rejects a missing path", flag => {
+		expect(parseArgs([flag]).invalidFlagValues).toContain(`${flag} requires a value`);
+	});
+
+	it.each([...OPTIONAL_VALUE_FLAGS])("%s accepts the bare form", flag => {
+		const parsed = parseArgs([flag]);
+		expect(parsed.unrecognizedFlags).toEqual([]);
+		expect(parsed.messages).toEqual([]);
+	});
+
 	for (const flag of new Set([...EXTENSION_SHADOWABLE_STRING_FLAGS, ...OPTIONAL_VALUE_FLAGS])) {
 		it(`${flag} releases a following flag`, () => {
 			expect(parseArgs([flag, "--profile", "work"]).profile).toBe("work");
@@ -192,11 +202,11 @@ describe("--restore", () => {
 });
 
 it.each([
-	[["--system-prompt-template", "/tmp/template.md"], "/tmp/template.md"],
-	[["--system-prompt-template=--profile"], "--profile"],
+	[["--system-template", "/tmp/template.md"], "/tmp/template.md"],
+	[["--system-template=--profile"], "--profile"],
 ])("separates template input %j from the prompt and other flags", (argv, template) => {
 	const parsed = parseArgs([...argv, "hello"]);
-	expect(parsed).toMatchObject({ systemPromptTemplate: template, messages: ["hello"] });
+	expect(parsed).toMatchObject({ systemTemplate: template, messages: ["hello"] });
 	expect(parsed.systemPrompt).toBeUndefined();
 	expect(parsed.profile).toBeUndefined();
 });

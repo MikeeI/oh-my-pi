@@ -183,6 +183,19 @@ describe("input controller — bare slash commands opt-in", () => {
 		expect(t.session.prompt).toHaveBeenCalledWith("/id", { images: undefined });
 		expect(t.onInput).not.toHaveBeenCalled();
 	});
+	it("confirms a discovered bare routine before dispatching it in an existing session", async () => {
+		const runRoutineInvocation = vi.fn(async () => true);
+		const t = makeCtx(false, HISTORY, { runRoutineInvocation });
+		t.ctx.routineSlashCommands.add("review-all");
+
+		await t.submit("review-all");
+		expect(runRoutineInvocation).not.toHaveBeenCalled();
+		expect(t.ctx.showStatus).toHaveBeenCalledWith(expect.stringContaining("Enter again to run /review-all"));
+
+		await t.submit("review-all");
+		expect(runRoutineInvocation).toHaveBeenCalledWith("/review-all", { onProgress: expect.any(Function) });
+		expect(t.onInput).not.toHaveBeenCalled();
+	});
 
 	describe("once the session has messages", () => {
 		it("holds the first Enter for confirmation and runs on the second", async () => {

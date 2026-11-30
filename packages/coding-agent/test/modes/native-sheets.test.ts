@@ -154,7 +154,8 @@ describe("sheets Tern draws", () => {
 		);
 	});
 
-	it("sends the native rocket icon with the Ultrafast completion", async () => {
+	// MOMP-COMMAND-UX: slash completions carry no type icon on any host, the native shell included.
+	it("sends no native icon with the Ultrafast completion", async () => {
 		await using ui = await nativeShell(mode.shell);
 		mode.composer.setText("/ult");
 		await mode.refreshSlashCommandState(undefined, []);
@@ -166,7 +167,7 @@ describe("sheets Tern draws", () => {
 			return stop;
 		});
 		await withTimeout(ready.promise, 1000, "Ultrafast completion did not open").finally(dispose);
-		expect(ui.node("item", "ultrafast").p.icon).toBe("rocket");
+		expect(ui.node("item", "ultrafast").p.icon).toBeUndefined();
 	});
 
 	it("mounts the jobs sheet as Background jobs and closes it from its Close control", async () => {

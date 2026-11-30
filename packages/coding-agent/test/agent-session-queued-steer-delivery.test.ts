@@ -17,6 +17,8 @@ import { cfgMagicKeyword, cfgMagicKeywordsEnabled } from "@oh-my-pi/pi-coding-ag
 import type { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import { type CustomMessage, USER_INTERRUPT_LABEL } from "@oh-my-pi/pi-coding-agent/session/messages";
 import type { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
+import type { SessionMessageEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
+import { userDisplayText, userTurnDraft } from "@oh-my-pi/pi-coding-agent/session/transcript/transcript-entry";
 import { tagImageAttachmentSource } from "@oh-my-pi/pi-coding-agent/utils/image-source";
 import { withTimeout } from "@oh-my-pi/pi-utils";
 import manualContinuePrompt from "../src/prompts/system/manual-continue.md" with { type: "text" };
@@ -296,6 +298,66 @@ describe("AgentSession queued steer delivery", () => {
 		expect(mock.calls[1].context.messages.filter(m => m.role === "user").map(m => m.content)).toEqual(
 			texts("replacement"),
 		);
+	});
+
+	it("drains steering left after aborting an auto-continued queued turn", async () => {
+		const { session, mock } = await createSession([
+			{ content: ["initial response"] },
+			{ content: ["first queued response"], delayMs: 1_000 },
+			{ content: ["second queued response"] },
+		]);
+		await session.prompt("hello");
+		expect(mock.calls.length).toBe(1);
+
+		const firstDelivered = nextUserMessage(session, "first queued");
+		await session.steer("first queued");
+		await firstDelivered;
+		expect(mock.calls.length).toBe(2);
+
+		await session.steer("second queued");
+		expect(session.getQueuedMessages().steering).toContain("second queued");
+
+		await session.abort({ reason: USER_INTERRUPT_LABEL });
+		await session.waitForIdle();
+
+		expect(
+			session.agent.state.messages.some(message => message.role === "assistant" && message.stopReason === "aborted"),
+		).toBe(true);
+
+		expect(mock.calls.length).toBe(3);
+		expect(session.agent.hasQueuedMessages()).toBe(false);
+		expect(session.getQueuedMessages().steering).toEqual([]);
+	});
+
+	it("shows the typed file-command invocation while the model receives its expansion", async () => {
+		const { session, sessionManager, mock } = createSession(["ok"]);
+		session.setSlashCommands([{ name: "cmd", description: "Test", content: "Expanded $1", source: "(test)" }]);
+
+		await session.prompt("/cmd idle");
+		expect(JSON.stringify(mock.calls[0].context.messages)).toContain("Expanded idle");
+		// Rewind and transcript rebuild read the persisted entry, so the invocation must survive there.
+		const entry = sessionManager
+			.getEntries()
+			.find((e): e is SessionMessageEntry => e.type === "message" && e.message.role === "user");
+		expect(entry && userTurnDraft(entry)).toBe("/cmd idle");
+
+		session.agent.state.isStreaming = true;
+		try {
+			await session.prompt("/cmd queued", { streamingBehavior: "followUp" });
+			const queued = session.agent.peekFollowUpQueue().find(message => message.role === "user");
+			expect(queued?.role === "user" && userDisplayText(queued)).toBe("/cmd queued");
+			session.setSlashCommands([{ name: "same", description: "Test", content: "/same", source: "(test)" }]);
+			await session.prompt("/same", { streamingBehavior: "followUp" });
+			const unchanged = session.agent.peekFollowUpQueue().findLast(message => message.role === "user");
+			expect(unchanged?.role === "user" && unchanged.commandInvocation).toBe("/same");
+			expect(unchanged?.role === "user" && unchanged.content).toEqual([{ type: "text", text: "/same" }]);
+
+			await session.prompt("/unknown", { streamingBehavior: "followUp" });
+			const unknown = session.agent.peekFollowUpQueue().findLast(message => message.role === "user");
+			expect(unknown?.role === "user" && unknown.commandInvocation).toBeUndefined();
+		} finally {
+			session.agent.state.isStreaming = false;
+		}
 	});
 
 	// Interrupt-and-send (empty Enter with a queued steer): the abort's own drain

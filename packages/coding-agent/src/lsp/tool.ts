@@ -11,6 +11,7 @@ import type {
 import { isEnoent, isFsError, logger, prompt, ptree, untilAborted } from "@oh-my-pi/pi-utils";
 import { findRepoRoot } from "../capability/fs";
 import lspDescription from "../prompts/tools/lsp.md" with { type: "text" };
+import { resolveUserToolPromptSource } from "../prompts/tool-prompt-source";
 import type { ToolSession } from "../tools";
 import { truncateForPrompt } from "../tools/approval";
 import { formatPathRelativeToCwd, resolveToCwd } from "../tools/path-utils";
@@ -370,11 +371,18 @@ export class LspTool implements AgentTool<typeof lspSchema, LspToolDetails, Them
 	get description(): string {
 		const maxTimeout = cfgToolsMaxTimeout.get(this.session.settings);
 		const defaults = resolveLspTimeouts(undefined, cfgLspRequestTimeout.get(this.session.settings), maxTimeout);
-		return prompt.render(lspDescription, {
-			defaultTimeoutSec: defaults.call,
-			defaultWaitSec: defaults.wait,
-			maxTimeoutSec: clampTimeout("lsp", TOOL_TIMEOUTS.lsp.max, maxTimeout),
-		});
+		return prompt.render(
+			resolveUserToolPromptSource({
+				agentDir: this.session.settings.getAgentDir(),
+				toolName: this.name,
+				bundledSource: lspDescription,
+			}),
+			{
+				defaultTimeoutSec: defaults.call,
+				defaultWaitSec: defaults.wait,
+				maxTimeoutSec: clampTimeout("lsp", TOOL_TIMEOUTS.lsp.max, maxTimeout),
+			},
+		);
 	}
 
 	static createIf(session: ToolSession): LspTool | null {
@@ -1252,7 +1260,9 @@ export class LspTool implements AgentTool<typeof lspSchema, LspToolDetails, Them
 
 		const resolvedFile = file && !isWorkspace ? resolveToCwd(file, this.session.cwd) : null;
 		if (action === "symbols" && (isWorkspace || !resolvedFile)) {
-			const normalizedQuery = query?.trim();
+			// Callers routinely name the target through `symbol`, the parameter every other
+			// lookup uses; treat it as the query instead of failing the name search.
+			const normalizedQuery = (query ?? (symbol ? parseSymbolSpec(symbol).symbol : undefined))?.trim();
 			if (!normalizedQuery) {
 				return {
 					content: [{ type: "text", text: "Error: query parameter required for workspace symbol search" }],

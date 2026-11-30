@@ -54,6 +54,7 @@ import type { AgentSessionConfig } from "@oh-my-pi/pi-coding-agent/session/agent
 import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
 import { convertToLlm, INTERRUPTED_THINKING_MESSAGE_TYPE } from "@oh-my-pi/pi-coding-agent/session/messages";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
+import { TtsrCoordinator } from "@oh-my-pi/pi-coding-agent/session/ttsr-coordinator";
 import { EventBus } from "@oh-my-pi/pi-coding-agent/utils/event-bus";
 import { TempDir } from "@oh-my-pi/pi-utils";
 import { createAssistantMessage } from "./helpers/agent-session-setup";
@@ -667,6 +668,31 @@ describe("AgentSession message pipeline", () => {
 		expect(await session.convertMessagesToLlm(history)).toContainEqual(
 			expect.objectContaining({ role: "developer", content: [{ type: "text", text: note.content }] }),
 		);
+	});
+
+	it("counts finalized sanitized Read text after TTSR injection", async () => {
+		vi.spyOn(TtsrCoordinator.prototype, "afterToolCall").mockImplementation(ctx => ({
+			content: [{ type: "text", text: "\u001b[31mReminder\u001b[0m" }, ...ctx.result.content],
+		}));
+		const session = bareSession();
+		const afterToolCall = session.agent.afterToolCall;
+		if (!afterToolCall) throw new Error("Expected AgentSession to install the afterToolCall hook");
+
+		const result = await afterToolCall({
+			assistantMessage: createAssistantMessage(""),
+			toolCall: { type: "toolCall", id: "read-tokens", name: "read", arguments: {} },
+			args: {},
+			result: {
+				content: [{ type: "text", text: "pay\u0000load" }],
+				details: { kind: "file" },
+			},
+			isError: false,
+			context: { systemPrompt: [], messages: [], tools: [] },
+		});
+		const expectedTokens = session.agent.tokenizer.countTokensExact(["Reminder", "payload"]);
+		if (expectedTokens === undefined) throw new Error("Expected the default native tokenizer to be available");
+
+		expect(result?.details).toEqual({ kind: "file", readTextTokens: expectedTokens });
 	});
 
 	it.each([true, false])(

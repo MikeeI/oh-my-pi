@@ -3035,6 +3035,50 @@ describe("AgentSession retry fallback", () => {
 			expect(session.configWarnings.filter(message => message === unknown)).toHaveLength(1);
 		}));
 
+	it.each([
+		{
+			name: "never flashes web fallback warnings for a partial Codex cache and reports unresolved entries after discovery",
+			resolves: true,
+		},
+		{ name: "reports unresolved fallback entries when initial background discovery fails", resolves: false },
+	])("$name", ({ resolves }) =>
+		withScratchAuth(async (dir, auth) => {
+			const provider = "openai-codex";
+			auth.keys.setRuntime(provider, "codex-startup-token");
+			const base = bundled("openai-codex/gpt-6.1-sol");
+			const cacheId = resolveModelCacheProviderId(provider);
+			const cacheDbPath = dir.join("models.db");
+			const valid = buildModel({ ...base, id: "discovered-web-fallback" });
+			const wrongKind = buildModel({ ...base, id: "image-only-fallback", kind: "image" });
+			const missing = `${provider}/missing-web-fallback`;
+			writeModelCache(cacheId, Date.now(), [base, wrongKind], true, "", cacheDbPath);
+			const registry = new ModelRegistry(auth, dir.join("models.yml"), { cacheDbPath });
+			expect(registry.find(provider, wrongKind.id)?.kind).toBe("image");
+			const session = chainSession(h, registry, { web: [sel(valid), missing, sel(wrongKind)] }, true);
+			const snapshots: string[][] = [];
+			const unsubscribe = session.subscribe(event => {
+				if (event.type === "config_warnings_changed") snapshots.push([...session.configWarnings]);
+			});
+			try {
+				if (resolves) writeModelCache(cacheId, Date.now(), [base, wrongKind, valid], true, "", cacheDbPath);
+				else vi.spyOn(registry, "refresh").mockRejectedValue(new Error("Discovery unavailable"));
+				registry.refreshInBackground("offline");
+				session.validateRetryFallbackChains();
+				const contains = (selector: string) => session.configWarnings.some(text => text.includes(selector));
+				expect(contains(sel(valid))).toBe(false);
+				expect(contains(missing)).toBe(false);
+				expect(contains(sel(wrongKind))).toBe(true);
+				await nextSessionEvent(session, "config_warnings_changed");
+				expect(session.configWarnings.filter(text => text.includes(missing))).toHaveLength(1);
+				expect(contains(sel(wrongKind))).toBe(true);
+				expect(contains(sel(valid))).toBe(!resolves);
+				if (resolves) expect(snapshots.flat().some(text => text.includes(sel(valid)))).toBe(false);
+			} finally {
+				unsubscribe();
+			}
+		}),
+	);
+
 	it("defers unknown-model warnings for an authenticated special provider on a cold cache and resolves or warns once after online discovery settles", () =>
 		withScratchAuth(async (dir, auth) => {
 			auth.keys.setRuntime("openai-codex", "codex-startup-token");

@@ -127,16 +127,17 @@ async function loadAgentsFromDir(
  * @param home - Home directory for user and marketplace discovery
  * @param extensionRoots - Session-local extension roots (explicit + mode + configured)
  * @param sources - Provider switches captured by the caller when keying a shared scan
+ * @param agentDir - Active profile agent directory; owns user agents and bundled-template overrides
  */
 export async function discoverAgents(
 	cwd: string,
 	home: string = os.homedir(),
 	extensionRoots?: EffectiveExtensionRoots,
 	sources = getAgentDiscoverySources(),
+	agentDir: string = getAgentDir(),
 ): Promise<DiscoveryResult> {
 	const resolvedCwd = path.resolve(cwd);
 
-	const agentDir = getAgentDir();
 	const cache = createAgentFileCache(isBunTestRuntime() ? undefined : path.join(agentDir, "cache", "task-agents.bin"));
 
 	const project = findAllNearestProjectConfigDirs("agents", resolvedCwd)[0];
@@ -183,7 +184,7 @@ export async function discoverAgents(
 		}
 	}
 
-	const bundledAgents = loadBundledAgents().filter(agent => {
+	const bundledAgents = loadBundledAgents(agentDir).filter(agent => {
 		if (seen.has(agent.name)) return false;
 		seen.add(agent.name);
 		return true;
