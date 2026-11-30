@@ -434,6 +434,7 @@ describe("OutputSink artifact cap", () => {
 	test("a capped artifact is advertised as a head/tail sample, not as full output", async () => {
 		const { sink } = await spillingSink("art-sampled", {
 			spillThreshold: 16,
+			headBytes: 8,
 			maxColumns: 8,
 			artifactMaxBytes: 32,
 			artifactHeadBytes: 16,
@@ -452,6 +453,29 @@ describe("OutputSink artifact cap", () => {
 			),
 		).toHaveLength(2);
 		expect(notice).not.toContain("for full output");
+		expect(notice).not.toContain("to recover omitted artifact lines");
+	});
+
+	test("a middle-elided sink names exactly the artifact lines it omitted", async () => {
+		// Head and tail budgets of unequal line counts, both cut inside a row.
+		const { sink, artifact } = await spillingSink("art-middle", {
+			spillThreshold: 128,
+			headBytes: 64,
+		});
+		const rows = Array.from({ length: 200 }, (_, i) => `row-${i + 1}`);
+		sink.push(`${rows.join("\n")}\n`);
+		const summary = await sink.dump();
+
+		const notice = formatOutputNotice(outputMeta().truncationFromSummary(summary, { direction: "tail" }).get());
+		const range = /Read local:\/\/art-middle\.log:(\d+)-(\d+) to recover omitted artifact lines/.exec(notice);
+		if (!range) throw new Error(`expected an exact recovery range in: ${notice}`);
+		const [first, last] = [Number(range[1]), Number(range[2])];
+		const shown = new Set(summary.output.split("\n"));
+		// Every row outside the range is shown whole; every row strictly inside it is not shown at all.
+		expect(rows.filter((row, i) => (i + 1 < first || i + 1 > last) && !shown.has(row))).toEqual([]);
+		expect(rows.slice(first, last - 1).filter(row => shown.has(row))).toEqual([]);
+		const artifactRows = (await artifact()).split("\n");
+		expect(artifactRows.slice(first - 1, last)).toEqual(rows.slice(first - 1, last));
 	});
 });
 

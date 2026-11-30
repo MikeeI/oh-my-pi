@@ -23,7 +23,7 @@ import {
 } from "@oh-my-pi/pi-coding-agent/session/model-mentions";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import { getBundledAgent } from "@oh-my-pi/pi-coding-agent/task/agents";
-import { TempDir } from "@oh-my-pi/pi-utils";
+import { getAgentDir, TempDir } from "@oh-my-pi/pi-utils";
 
 const BASE = {
 	api: "openai-completions",
@@ -68,7 +68,7 @@ afterEach(async () => {
 });
 
 const mentionRegistry = (sessionManager: SessionManager, scopedModels = (): Model[] => []) =>
-	new ModelMentionRegistry({ sessionManager, modelRegistry: registry, scopedModels });
+	new ModelMentionRegistry({ sessionManager, modelRegistry: registry, scopedModels, agentDir: getAgentDir() });
 
 function createSession(replies: string[] = [], config: Partial<AgentSessionConfig> = {}) {
 	const agent = new Agent({
@@ -103,7 +103,7 @@ describe("model mentions", () => {
 	// Inherited parent agents stay available and reserve their pseudonyms (m1), so the new mention is m2.
 	test("only user prompts authorize model agents, announced once via a hidden notice", async () => {
 		const { agent, agentSession } = createSession(["Synthetic done", "User done", "Continued"], {
-			inheritedSessionAgents: [{ ...getBundledAgent("task")!, name: "m1", model: ["a/x"] }],
+			inheritedSessionAgents: [{ ...getBundledAgent("task", getAgentDir())!, name: "m1", model: ["a/x"] }],
 		});
 		await agentSession.prompt("ask ^b/y", { synthetic: true });
 		expect(agentSession.modelMentions).toEqual([]);
@@ -150,7 +150,13 @@ describe("model mentions", () => {
 	test("a canceled RPC skill never authorizes its tagged model", async () => {
 		const skill = await createTaggedSkill();
 		const { agentSession } = createSession([], { skills: [skill], skillsSettings: { enableSkillCommands: true } });
-		const state = { isStreaming: false, hasAdmittedSubmission: false, queuedMessageCount: 0, isRunActive: false };
+		const state = {
+			isStreaming: false,
+			isRunningRoutine: false,
+			hasAdmittedSubmission: false,
+			queuedMessageCount: 0,
+			isRunActive: false,
+		};
 		const results = new RpcPromptResults(state, () => {});
 		const outcome = await dispatchRpcSkillPrompt({
 			ticket: results.begin("cancelled-skill"),
@@ -164,6 +170,7 @@ describe("model mentions", () => {
 		});
 		expect(outcome).toBe("cancelled");
 		expect(readModelMentions(session.getBranch())).toEqual([]);
+		expect(agentSession.getSessionAgents()).toEqual([]);
 	});
 
 	test("registers only exact in-scope selectors, keeps punctuation outside, and reuses pseudonyms", () => {
@@ -175,7 +182,7 @@ describe("model mentions", () => {
 		expect(mentions.expandMentions("^a/x")).toBe(tag("m1", "X One"));
 		expect(session.getBranch()).toHaveLength(2);
 		expect(mentions.sessionAgents()[1].model).toEqual(["b/y"]);
-		expect(mentions.sessionAgents()[0].systemPrompt).toBe(getBundledAgent("task")!.systemPrompt);
+		expect(mentions.sessionAgents()[0].systemPrompt).toBe(getBundledAgent("task", getAgentDir())!.systemPrompt);
 		const selectorOf = (agent: string) => mentions.mentions.find(mention => mention.agent === agent)?.selector;
 		expect(expandModelMentionTags(`${tag("m2", "Y")} ${tag("m9", "Unknown")}`, selectorOf)).toBe(
 			`^b/y ${tag("m9", "Unknown")}`,
@@ -218,5 +225,41 @@ describe("model mentions", () => {
 		session.resetLeaf();
 		mentions.syncFromBranch();
 		expect(mentions.expandMentions("^b/y")).toBe(tag("m1", "Y"));
+	});
+
+	test("loads both tagged-agent prompts from its session profile", async () => {
+		using temp = TempDir.createSync("model-mention-profile-");
+		const profileDir = temp.join("agent");
+		await Bun.write(temp.join("agent", "prompts", "agents", "task.md"), "Tagged task profile sentinel.");
+		await Bun.write(
+			temp.join("agent", "prompts", "agents", "model-mention.md"),
+			"Tagged model-mention profile sentinel: {{name}} {{selector}}.",
+		);
+		const settings = await Settings.loadReadOnly({
+			cwd: temp.path(),
+			agentDir: profileDir,
+			overrides: { "compaction.enabled": false },
+		});
+		vi.spyOn(registry, "getApiKey").mockResolvedValue("test-key");
+		const agent = new Agent({
+			getApiKey: () => "test-key",
+			initialState: { model: models[0], systemPrompt: ["Test"], tools: [], messages: [] },
+			streamFn: createMockModel({ responses: [{ content: ["Done"] }] }).stream,
+		});
+		const taggedSession = new AgentSession({
+			agent,
+			sessionManager: SessionManager.inMemory(),
+			modelRegistry: registry,
+			settings,
+		});
+		try {
+			await taggedSession.prompt("ask ^a/x");
+			const taggedAgent = taggedSession.getSessionAgents().find(candidate => candidate.name === "m1");
+			if (!taggedAgent) throw new Error("Missing tagged model agent");
+			expect(taggedAgent.systemPrompt).toContain("Tagged task profile sentinel.");
+			expect(taggedAgent.description).toContain("Tagged model-mention profile sentinel");
+		} finally {
+			await taggedSession.dispose();
+		}
 	});
 });

@@ -365,9 +365,10 @@ async function handleMemory(command: ParsedSlashCommand, runtime: SlashCommandRu
 	}
 }
 
-/** `/rename [title]` in ACP mode: set the typed title, or generate one (in the background when the host supports it). */
+/** `/rename [title]` in ACP mode: set the typed title, or generate one in the background when supported. */
 async function handleRename(command: ParsedSlashCommand, runtime: SlashCommandRuntime): Promise<void> {
 	const { session, sessionManager } = runtime;
+	const explicitTitle = command.args.trim();
 	const runRename = async (): Promise<void> => {
 		const sessionId = sessionManager.getSessionId();
 		const titleSignal = session.titleGenerationSignal;
@@ -377,19 +378,23 @@ async function handleRename(command: ParsedSlashCommand, runtime: SlashCommandRu
 			runtime.sessionManager === sessionManager &&
 			!runtime.signal?.aborted &&
 			// An interrupt cancels a generated title; a typed one applies regardless.
-			!(titleSignal.aborted && !command.args) &&
+			!(titleSignal.aborted && !explicitTitle) &&
 			sessionManager.getSessionId() === sessionId &&
 			sessionManager.titleRevision === titleRevision;
 		try {
-			const generation = session.renameTitle(command.args, runtime.signal);
+			const generation = session.renameTitle(explicitTitle, runtime.signal);
 			titleRevision = sessionManager.titleRevision;
 			const title = await generation;
 			if (!isCurrent() || title === undefined) return;
 			if (!title) {
-				await runtime.output("Could not generate a session title. Use /rename <title> to set one.");
+				await runtime.output("No conversation content to generate a title from.");
 				return;
 			}
-			const persistence = sessionManager.setSessionName(title, "user");
+			const persistence = sessionManager.setSessionName(
+				title,
+				explicitTitle ? "user" : "auto",
+				explicitTitle ? undefined : "rename",
+			);
 			titleRevision = sessionManager.titleRevision;
 			const ok = await persistence;
 			if (!isCurrent()) return;
@@ -402,11 +407,11 @@ async function handleRename(command: ParsedSlashCommand, runtime: SlashCommandRu
 			await runtime.output(`Session renamed to ${title}.`);
 		} catch (err) {
 			if (!isCurrent()) return;
-			if (command.args || !runtime.runCommandInBackground) throw err;
+			if (explicitTitle || !runtime.runCommandInBackground) throw err;
 			await runtime.output(`Rename failed: ${errorMessage(err)}`);
 		}
 	};
-	if (!command.args && runtime.runCommandInBackground) runtime.runCommandInBackground(runRename);
+	if (!explicitTitle && runtime.runCommandInBackground) runtime.runCommandInBackground(runRename);
 	else await runRename();
 }
 
@@ -675,12 +680,14 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 		description: "Rename the current session (omit title to generate)",
 		inlineHint: "[title]",
 		allowArgs: true,
+		argumentCompletionMode: "exclusive",
 		handle: handleRename,
 		handleTui: clearThen(async (ctx, command) => {
 			const { session, sessionManager } = ctx;
 			const sessionId = sessionManager.getSessionId();
+			const explicitTitle = command.args.trim();
 			// `renameTitle` resolves undefined for a generated title an interrupt cancelled.
-			const generation = session.renameTitle(command.args.trim());
+			const generation = session.renameTitle(explicitTitle);
 			const titleRevision = sessionManager.titleRevision;
 			const title = await generation;
 			if (
@@ -691,8 +698,8 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 				title === undefined
 			)
 				return;
-			if (title) await ctx.handleRenameCommand(title);
-			else ctx.showStatus("Could not generate a session title. Use /rename <title> to set one.");
+			if (title) await ctx.handleRenameCommand(title, !explicitTitle);
+			else ctx.showStatus("No conversation content to generate a title from.");
 		}),
 	},
 	{

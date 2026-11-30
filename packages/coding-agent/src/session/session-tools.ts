@@ -40,7 +40,7 @@ import skillNoticePrompt from "../prompts/system/skill-notice.md" with { type: "
 import toolCommandMountNoticePrompt from "../prompts/system/tool-command-mount-notice.md" with { type: "text" };
 import toolRosterNoticePrompt from "../prompts/system/tool-roster-notice.md" with { type: "text" };
 import evalPreludeGuidePrompt from "../prompts/tools/eval-prelude-first-call.md" with { type: "text" };
-import { type BuildSystemPromptResult, toolReadsSkillUris } from "../system-prompt";
+import { type BuildSystemPromptResult, type DynamicPromptPart, toolReadsSkillUris } from "../system-prompt";
 import { isMCPToolName, normalizeToolNames, presentationOrder } from "../tools/builtin-names";
 import {
 	approvalRestrictions,
@@ -74,6 +74,7 @@ import {
 	PERMISSION_REQUIRED_TOOLS,
 } from "./acp-permission-gate";
 import type { ClientBridge, ClientBridgePermissionOutcome } from "./client-bridge";
+
 import { matchModelPattern } from "../utils/model-patterns";
 import { resolveToolWireName } from "../utils/tool-wire-name";
 import type { CustomMessage } from "./messages";
@@ -193,7 +194,7 @@ export type SystemPromptRebuilder = (
 	toolNames: string[],
 	tools: Map<string, AgentTool>,
 	toolCommands: ToolCommandState | undefined,
-) => Promise<BuildSystemPromptResult>;
+) => Promise<Omit<BuildSystemPromptResult, "dynamicParts"> & { dynamicParts?: DynamicPromptPart[] }>;
 
 interface SessionToolsOptions {
 	autoApprove?: boolean;
@@ -218,6 +219,7 @@ interface SessionToolsOptions {
 	 */
 	reconcileSettingsGatedTools?: (isBuiltIn: (name: string) => boolean) => Promise<SettingsGatedToolDelta>;
 	rebuildSystemPrompt?: SystemPromptRebuilder;
+	initialSystemPromptResult?: BuildSystemPromptResult;
 	getMcpServerInstructions?: () => Map<string, string> | undefined;
 	/**
 	 * Whether enabled MCP tools present as eval namespaces (`mcp.evalNamespaces`)
@@ -526,6 +528,7 @@ export class SessionTools {
 	#turnSystemPromptOverride: string[] | undefined;
 	/** The latest per-turn override and the base its hook was given; kept after the turn ends. */
 	#lastTurnSystemPromptOverride: { prompt: string[]; base: string[] } | undefined;
+	#systemPromptResult: BuildSystemPromptResult;
 	#lastAppliedToolSignature: string | undefined;
 	/** Roster {@link #baseSystemPrompt} rendered; captured only for prefix-bound models. */
 	#basePromptRoster: PromptRoster | undefined;
@@ -651,6 +654,10 @@ export class SessionTools {
 			restoredReply && restoredPromptDigest
 				? { reply: restoredReply, promptDigest: restoredPromptDigest }
 				: undefined;
+		const initialSystemPromptResult = options.initialSystemPromptResult;
+		this.#systemPromptResult = initialSystemPromptResult
+			? { ...initialSystemPromptResult, dynamicParts: initialSystemPromptResult.dynamicParts ?? [] }
+			: { systemPrompt: options.baseSystemPrompt, dynamicParts: [] };
 		this.#skills = options.skills ?? [];
 		this.#promptSkills = this.#skills;
 		this.#skillWarnings = options.skillWarnings ?? [];
@@ -683,6 +690,11 @@ export class SessionTools {
 	/** Current stable base system prompt. */
 	get baseSystemPrompt(): string[] {
 		return this.#baseSystemPrompt;
+	}
+
+	/** Latest accepted structured system prompt build. */
+	get systemPromptResult(): BuildSystemPromptResult {
+		return this.#systemPromptResult;
 	}
 
 	/**
@@ -1660,13 +1672,11 @@ export class SessionTools {
 		this.#setMountedNames(mountNames);
 		this.#setActiveToolNames?.(validToolNames);
 
-		let rebuiltSystemPrompt: string[] | undefined;
-		let rebuiltSources: SystemPromptSources | undefined;
+		let rebuiltResult: BuildSystemPromptResult | undefined;
 		let rebuiltSignature: string | undefined;
 		let frozenSignature: string | undefined;
 		// Trigger of an implicit (non-forced) rebuild, rechecked at commit.
 		let implicitRebuildSignature: string | undefined;
-		let rebuiltToolCommandCatalogNames: readonly string[] | undefined;
 		let candidateSurface: PromptSurface | undefined;
 		/** Live MCP instructions or routes differ from the committed prompt's and ride notices instead. */
 		let mcpHeld = false;
@@ -1724,11 +1734,9 @@ export class SessionTools {
 							rebuildSystemPrompt(validToolNames, this.#toolRegistry, this.#toolCommands),
 						),
 					);
-					rebuiltSystemPrompt = built.systemPrompt;
-					rebuiltSources = built.sources;
+					rebuiltResult = { ...built, dynamicParts: built.dynamicParts ?? [] };
 					if (!forcePromptRefresh) implicitRebuildSignature = triggerSignature;
 					rebuiltSignature = signature;
-					rebuiltToolCommandCatalogNames = built.toolCommandCatalogNames;
 					candidateSurface = candidate;
 				}
 			}
@@ -1763,22 +1771,23 @@ export class SessionTools {
 		// transcript binds the prompt it was sent with: only a rebuild that
 		// reproduces it commits.
 		let restoresTranscriptPrompt = false;
-		if (rebuiltSystemPrompt && implicitRebuildSignature !== undefined) {
+		if (rebuiltResult && implicitRebuildSignature !== undefined) {
 			const binding = this.#implicitRebuildBinding();
 			restoresTranscriptPrompt =
-				typeof binding === "object" && systemPromptDigest(rebuiltSystemPrompt) === binding.promptDigest;
+				typeof binding === "object" && systemPromptDigest(rebuiltResult.systemPrompt) === binding.promptDigest;
 			if (binding !== "free" && !restoresTranscriptPrompt) {
-				rebuiltSystemPrompt = undefined;
+				rebuiltResult = undefined;
 				frozenSignature = implicitRebuildSignature;
 			}
 		}
-		if (rebuiltSystemPrompt && rebuiltSignature) {
+		if (rebuiltResult && rebuiltSignature) {
 			// The restored transcript was sent with this prompt under the inherited cache key.
 			if (this.#lastAppliedToolSignature !== undefined && !restoresTranscriptPrompt) {
 				this.#host.clearInheritedProviderPromptCacheKey();
 			}
-			this.#baseSystemPrompt = rebuiltSystemPrompt;
-			this.#systemPromptSources = rebuiltSources;
+			this.#baseSystemPrompt = rebuiltResult.systemPrompt;
+			this.#systemPromptSources = rebuiltResult.sources;
+			this.#systemPromptResult = rebuiltResult;
 			this.#host.clearMemoryPromotionSnapshot();
 			this.#applyAgentSystemPrompt(this.#baseSystemPrompt);
 			invalidateToolSchemaMetadata(this.#host.agent.state.tools);
@@ -1787,7 +1796,7 @@ export class SessionTools {
 			this.#promptModelKey = this.#currentPromptModelKey();
 			this.#promptInlineDescriptors = this.#currentInlineDescriptors();
 			this.#promptTemplate = this.#currentPromptTemplate();
-			this.#setBasePromptToolCommandNames(rebuiltToolCommandCatalogNames);
+			this.#setBasePromptToolCommandNames(rebuiltResult.toolCommandCatalogNames);
 			// The rebuilt prompt is a fresh roster snapshot. Keep the complete
 			// pending delta for a turn override that hides it, while separately
 			// tracking any later frozen changes that must follow a delivered base.
@@ -2804,6 +2813,8 @@ export class SessionTools {
 		const built = await this.#promptSurfaceScope.run(candidate, () =>
 			rebuildSystemPrompt(activeToolNames, this.#toolRegistry, this.#toolCommands),
 		);
+		if (this.#host.isDisposed() || isCurrent?.() === false) return;
+		const result: BuildSystemPromptResult = { ...built, dynamicParts: built.dynamicParts ?? [] };
 		const promptTools = activeToolNames
 			.map(name => this.#toolRegistry.get(name))
 			.filter((tool): tool is AgentTool => tool != null);
@@ -2815,7 +2826,7 @@ export class SessionTools {
 			this.#computeAppliedToolSignature(activeToolNames, promptTools, mountedSignatureTools),
 		);
 		return {
-			systemPrompt: built.systemPrompt,
+			systemPrompt: result.systemPrompt,
 			commit: () => {
 				// Publish only to a live, current session whose base this
 				// preparation still owns.
@@ -2824,10 +2835,11 @@ export class SessionTools {
 				// awaiting its final commit: its own lifecycle published its own
 				// snapshot, so only carry the prompt forward.
 				if (this.#baseSystemPrompt !== previousBaseSystemPrompt) return true;
-				this.#baseSystemPrompt = built.systemPrompt;
-				this.#systemPromptSources = built.sources;
+				this.#baseSystemPrompt = result.systemPrompt;
+				this.#systemPromptSources = result.sources;
+				this.#systemPromptResult = result;
 				this.#promptSurface = candidate;
-				this.#setBasePromptToolCommandNames(built.toolCommandCatalogNames);
+				this.#setBasePromptToolCommandNames(result.toolCommandCatalogNames);
 				this.#host.clearMemoryPromotionSnapshot();
 				if (!samePromptBlocks(previousBaseSystemPrompt, this.#baseSystemPrompt)) {
 					this.#host.clearInheritedProviderPromptCacheKey();

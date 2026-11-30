@@ -34,6 +34,7 @@ function createRuntime() {
 		_customEntries: [] as Array<{ customType: string; data: unknown }>,
 		_movedTo: undefined as string | undefined,
 		_sessionName: undefined as string | undefined,
+		_sessionNameSource: undefined as string | undefined,
 		getSessionId: () => "fake-session-id",
 		getSessionFile: () => fakeSessionManager._sessionFile,
 		getBranch: () => [],
@@ -50,12 +51,14 @@ function createRuntime() {
 			await fakeSessionManager.moveTo(snapshot.cwd);
 		},
 		getCwd: () => fakeSessionManager._cwd,
-		async setSessionName(name: string, _source: string): Promise<boolean> {
+		async setSessionName(name: string, source: string): Promise<boolean> {
 			fakeSessionManager._sessionName = name;
+			fakeSessionManager._sessionNameSource = source;
 			return true;
 		},
 	};
 	const session = {
+		agentKind: "main",
 		fastMode: false,
 		forcedToolChoice: undefined as string | undefined,
 		isStreaming: false,
@@ -712,7 +715,10 @@ describe("session lifecycle commands", () => {
 		expect(await run("/rename Project Apex", runtime)).toEqual(CONSUMED);
 		expect(output[0]).toContain(out);
 		expect(notified).toBe(accepted);
-		if (accepted) expect(fakeSessionManager._sessionName).toBe("Project Apex");
+		if (accepted) {
+			expect(fakeSessionManager._sessionName).toBe("Project Apex");
+			expect(fakeSessionManager._sessionNameSource).toBe("user");
+		}
 	});
 });
 
