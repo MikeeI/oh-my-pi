@@ -57,6 +57,7 @@ import {
 	resolveEffectiveSettings,
 } from "../session/auth-broker-config";
 import { GATEWAY_MODEL_KINDS, runAuthGatewayStdio } from "./auth-gateway-stdio";
+import { APP_DISPLAY_NAME } from "../app-version";
 import { untilShutdownSignal } from "./shutdown-signal";
 import { generateToken, printTokenFile, readTokenFile, writeTokenFile } from "./token-file";
 
@@ -383,7 +384,7 @@ async function runServe(flags: AuthGatewayCommandArgs["flags"]): Promise<void> {
 	const brokerConfig = await resolveAuthBrokerConfig();
 	if (!brokerConfig) {
 		throw new Error(
-			"`omp auth-gateway serve` requires OMP_AUTH_BROKER_URL (or `auth.broker.url`/`auth.broker.token` in config.yml). The gateway is itself a broker client.",
+			`\`${APP_DISPLAY_NAME} auth-gateway serve\` requires OMP_AUTH_BROKER_URL (or \`auth.broker.url\`/\`auth.broker.token\` in config.yml). The gateway is itself a broker client.`,
 		);
 	}
 	if (flags.clients !== undefined && flags.noAuth) {
@@ -583,7 +584,7 @@ async function runStatus(flags: AuthGatewayCommandArgs["flags"]): Promise<void> 
 			);
 			if (!tokenPresent) {
 				process.stdout.write(
-					"Run `omp auth-gateway token` or `omp auth-gateway serve` to create a bearer token.\n",
+					`Run \`${APP_DISPLAY_NAME} auth-gateway token\` or \`${APP_DISPLAY_NAME} auth-gateway serve\` to create a bearer token.\n`,
 				);
 			}
 		}
@@ -829,7 +830,7 @@ async function runCheck(flags: AuthGatewayCommandArgs["flags"]): Promise<void> {
 	const brokerConfig = await resolveAuthBrokerConfig();
 	if (!brokerConfig) {
 		throw new Error(
-			"`omp auth-gateway check` requires OMP_AUTH_BROKER_URL (or `auth.broker.url`/`auth.broker.token` in config.yml). It probes the same credentials the gateway would serve.",
+			`\`${APP_DISPLAY_NAME} auth-gateway check\` requires OMP_AUTH_BROKER_URL (or \`auth.broker.url\`/\`auth.broker.token\` in config.yml). It probes the same credentials the gateway would serve.`,
 		);
 	}
 

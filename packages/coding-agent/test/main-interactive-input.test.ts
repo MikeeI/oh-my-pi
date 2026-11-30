@@ -47,8 +47,8 @@ it("readPipedInput reads redirected stdin when Bun reports isTTY as undefined", 
 	}
 });
 
-it("system prompt CLI resolution keeps a discovered SYSTEM_TEMPLATE.md raw unless a literal prompt overrides it", async () => {
-	const dir = await projectWith("SYSTEM_TEMPLATE.md", "Hello {{model}}");
+it("keeps the discovered template path unless a literal CLI override takes precedence", async () => {
+	const dir = await projectWith("SYSTEM.template.md", "Hello {{ model }}");
 	const authStorage = await AuthStorage.create(":memory:");
 	const build = (args: string[]) =>
 		buildSessionOptions(
@@ -60,9 +60,11 @@ it("system prompt CLI resolution keeps a discovered SYSTEM_TEMPLATE.md raw unles
 		);
 	try {
 		const discovered = await build([]);
-		expect([discovered.systemPromptTemplate, discovered.customSystemPrompt]).toEqual(["Hello {{model}}", undefined]);
+		expect(discovered.systemPromptTemplate).toBe(path.join(dir, ".omp", "SYSTEM.template.md"));
+		expect(discovered.systemPrompt).toBeUndefined();
 		const literal = await build(["--system-prompt", "inline literal"]);
-		expect([literal.systemPromptTemplate, literal.customSystemPrompt]).toEqual([undefined, "inline literal"]);
+		expect(literal.systemPromptTemplate).toBeUndefined();
+		expect(typeof literal.systemPrompt === "function" && literal.systemPrompt([])).toEqual(["inline literal"]);
 	} finally {
 		authStorage.close();
 	}

@@ -18,6 +18,8 @@ export interface TruncationMeta {
 	/** Head/tail line ranges shown when direction === "middle". */
 	headRange?: LineRange;
 	tailRange?: LineRange;
+	/** Exact artifact lines containing the elided bytes, when head/tail ranges are insufficient. */
+	elidedRange?: LineRange;
 	elidedBytes?: number;
 	elidedLines?: number;
 	/** Artifact ID if full output was saved */
@@ -110,6 +112,13 @@ export function formatFullOutputReference(artifactId: string, artifactElidedByte
 		return `Read ${spillUrl(artifactId)} for a head/tail sample of the output; ${formatBytes(artifactElidedBytes)} from its middle was not saved`;
 	}
 	return `Read ${spillUrl(artifactId)} for full output`;
+}
+function formatMiddleRecoveryReference(artifactId: string, truncation: TruncationMeta): string {
+	const head = truncation.headRange;
+	const tail = truncation.tailRange;
+	const omitted = truncation.elidedRange ?? (head && tail ? { start: head.end + 1, end: tail.start - 1 } : undefined);
+	if (!omitted || omitted.start > omitted.end) return formatFullOutputReference(artifactId);
+	return `Read ${spillUrl(artifactId)}:${omitted.start}-${omitted.end} to recover omitted artifact lines`;
 }
 
 /** Strip the last literal notice or a matching final line; optionally preserve surrounding whitespace. */
@@ -212,10 +221,16 @@ export function formatTruncationMetaNotice(truncation: TruncationMeta, source?: 
 		notice += `. Use :${truncation.nextOffset}- to continue`;
 	}
 	if (truncation.artifactId != null) {
-		notice +=
-			source?.type === "report"
-				? `. Read ${spillUrl(truncation.artifactId)} for full report (${source.value})`
-				: `. ${formatFullOutputReference(truncation.artifactId, truncation.artifactElidedBytes)}`;
+		const sampled = (truncation.artifactElidedBytes ?? 0) > 0;
+		// A capped artifact has different line coordinates and cannot recover every omitted byte.
+		const reference = sampled
+			? formatFullOutputReference(truncation.artifactId, truncation.artifactElidedBytes)
+			: source?.type === "report"
+				? `Read ${spillUrl(truncation.artifactId)} for full report (${source.value})`
+				: truncation.direction === "middle"
+					? formatMiddleRecoveryReference(truncation.artifactId, truncation)
+					: formatFullOutputReference(truncation.artifactId);
+		notice += `. ${reference}`;
 	}
 	return notice;
 }
