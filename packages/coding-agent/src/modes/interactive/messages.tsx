@@ -301,9 +301,12 @@ function promptFace(
 			face: () => <ParentIrcMessage parentIrc={parentIrc} timestamp={message.timestamp} expanded={env.expanded} />,
 		};
 	}
+	// A file-command prompt shows (and copies) its typed invocation; the model still got the expanded body.
+	const command = Boolean(message.commandInvocation);
 	const images = imageContent(message.content);
-	const richText =
-		message.richText ?? legacyTextToRichText(textContent(message.content), { skillPath: env.skillPath });
+	const richText = message.commandInvocation
+		? legacyTextToRichText(message.commandInvocation, { skillPath: env.skillPath })
+		: (message.richText ?? legacyTextToRichText(textContent(message.content), { skillPath: env.skillPath }));
 	if (richText.length === 0 && images.length === 0) return undefined;
 	const imageLinks = options?.imageLinks ?? env.imageLinks(message, images);
 	const reaction = signal<string | undefined>(undefined);
@@ -317,6 +320,7 @@ function promptFace(
 					...(imageLinks ? { imageLinks } : {}),
 					synthetic,
 					liveSteered: message.liveSteered === true,
+					command,
 					timestamp: message.timestamp,
 					hour12: env.hour12,
 					reaction,

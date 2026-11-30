@@ -80,7 +80,47 @@ describe("read group", () => {
 		expect(plain).toContain(`${sym("status.success")} Read ${example}`);
 		expect(plain).not.toContain("line 1");
 		expect(plain.toLowerCase()).not.toContain("ctrl+o");
+		expect(plain).not.toContain("Read Tokens");
 		expect(rendered).toContain(currentTheme().fg("success", sym("status.success")));
+	});
+
+	it("allows expanding a collapsed skill body even when previews are off", () => {
+		const group = new ReadGroup();
+		const body = "Unique skill instruction for expansion";
+		addRead(group, "skill://example", { text: body });
+		expect(paint(group).plain).not.toContain(body);
+		group.setExpanded(true);
+		expect(paint(group).plain).toContain(body);
+	});
+
+	it("does not show an aggregate until every grouped result settles", () => {
+		const group = new ReadGroup();
+		addRead(group, one, { id: "one", details: { readTextTokens: 10_000 } });
+		group.updateArgs({ path: two }, "two");
+		expect(paint(group).plain).not.toContain("Read Tokens");
+		addRead(group, two, { id: "two", details: { readTextTokens: 4_823 } });
+		const { plain } = paint(group);
+		expect(plain).toContain("Read (2) · 14,823 Read Tokens");
+		expect(plain.match(/Read Tokens/g)).toHaveLength(1);
+	});
+
+	it("counts one delimited result once across its rendered target rows", () => {
+		const group = new ReadGroup();
+		addRead(group, `${one}:1-2,${two}:3-4;${three}:5-6`, { details: { readTextTokens: 14_823 } });
+		const { plain } = paint(group);
+		expect(plain).toContain("Read (3) · 14,823 Read Tokens");
+		expect(plain.match(/Read Tokens/g)).toHaveLength(1);
+	});
+
+	it("labels a preview head with the exact total and retains the merged selector's aggregate", () => {
+		const group = new ReadGroup({ showContentPreview: true });
+		addRead(group, `${example}:1-2`, { id: "one", text: "first preview", details: { readTextTokens: 10_000 } });
+		expect(paint(group).plain).toContain(`Read ${example}:1-2 · 10,000 Read Tokens`);
+		addRead(group, `${example}:3-4`, { id: "two", text: "second preview", details: { readTextTokens: 4_823 } });
+		const { plain } = paint(group);
+		expect(plain.match(/14,823 Read Tokens/g)).toHaveLength(1);
+		for (const text of ["10,000 Read Tokens", "4,823 Read Tokens", "first preview", "second preview"])
+			expect(plain).toContain(text);
 	});
 
 	it("omits successful child glyphs and places each turn's usage under its last path", () => {
@@ -216,7 +256,6 @@ describe("read group", () => {
 
 describe("readArgsCollapseIntoGroup", () => {
 	it.each([
-		["skill://my-skill"],
 		["omp://docs/tools/read.md"],
 		["issue://123"],
 		["pr://can1357/oh-my-pi/456"],
@@ -230,13 +269,18 @@ describe("readArgsCollapseIntoGroup", () => {
 		expect(readArgsCollapseIntoGroup({ file_path: target })).toBe(false);
 	});
 
-	it.each([[path.resolve("/tmp/example.ts")], ["./relative/path.md"], ["https://example.com/file"], ["help://"]])(
-		"collapses %s into the read group",
-		target => {
-			expect(readArgsCollapseIntoGroup({ path: target })).toBe(true);
-			expect(readArgsCollapseIntoGroup({ file_path: target })).toBe(true);
-		},
-	);
+	it.each([
+		[path.resolve("/tmp/example.ts")],
+		["./relative/path.md"],
+		["https://example.com/file"],
+		["help://"],
+		["help://eval/helpers"],
+		["skill://my-skill"],
+		["skill://my-skill/file.md"],
+	])("collapses %s into the read group", target => {
+		expect(readArgsCollapseIntoGroup({ path: target })).toBe(true);
+		expect(readArgsCollapseIntoGroup({ file_path: target })).toBe(true);
+	});
 
 	it("returns false for non-record / missing arguments", () => {
 		expect(readArgsCollapseIntoGroup(undefined)).toBe(false);

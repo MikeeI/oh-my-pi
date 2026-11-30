@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { CONFIG_DIR_NAME, getAgentDir, getProjectDir } from "@oh-my-pi/pi-utils";
+import { CONFIG_DIR_NAME, getAgentDir, getProjectDir, isEnoent } from "@oh-my-pi/pi-utils";
 import { expandTilde } from "./tools/path-utils";
 
 export * from "./config/config-file";
@@ -134,17 +134,29 @@ export function getConfigDirPaths(subpath: string, options: GetConfigDirsOptions
 	return getConfigDirs(subpath, options).map(e => e.path);
 }
 
+export interface FindConfigFileOptions extends GetConfigDirsOptions {
+	/** Keep broken mandatory-template symlinks selected so their loader rejects them rather than falling back. */
+	includeDanglingSymlinks?: boolean;
+}
+
 /**
  * Find the first existing config file (for non-JSON files like SYSTEM.md).
  * Returns just the path, or undefined if not found.
  */
-export function findConfigFile(subpath: string, options: GetConfigDirsOptions = {}): string | undefined {
+export function findConfigFile(subpath: string, options: FindConfigFileOptions = {}): string | undefined {
 	const dirs = getConfigDirs("", { ...options, existingOnly: false });
 
 	for (const { path: base } of dirs) {
 		const filePath = path.join(base, subpath);
 		if (fs.existsSync(filePath)) {
 			return filePath;
+		}
+		if (options.includeDanglingSymlinks) {
+			try {
+				if (fs.lstatSync(filePath).isSymbolicLink()) return filePath;
+			} catch (error) {
+				if (!isEnoent(error)) throw error;
+			}
 		}
 	}
 
