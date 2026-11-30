@@ -62,6 +62,8 @@ export interface MarkdownOptions {
 	readonly textSizing?: boolean;
 	/** Draw ```mermaid fences as diagrams (default: the host's {@link markdownLook}). */
 	readonly mermaid?: boolean;
+	/** Draw `<span style="color:#rrggbb">` foreground scopes (default: the host's {@link markdownLook}). */
+	readonly textColors?: boolean;
 	/** TSP span tokens every prose run is drawn with (`"muted em"` for thinking traces). */
 	readonly textStyle?: string;
 	/** The hyperlink target of an href; the href itself when undefined. */
@@ -578,6 +580,7 @@ function createRenderer(tokens: readonly Token[], fullWidth: number, options: Ma
 			extensionLink: extensionLinkTest(options.linkSchemes ?? []),
 			marks: options.marks,
 			latex,
+			textColors: options.textColors ?? false,
 		},
 		prose,
 		header:
@@ -789,6 +792,7 @@ function blockKey(width: number, options: MarkdownOptions, links: string): strin
 		options.textSizing ?? false,
 		options.mermaid ?? true,
 		options.codeFrame ?? false,
+		options.textColors ?? false,
 		options.textStyle ?? "",
 		options.codeIndent ?? 2,
 		options.linkSchemes?.join(",") ?? "",
@@ -916,13 +920,14 @@ export function renderMarkdown(source: string, width: number, options: MarkdownO
 	return [...renderMarkdownFrame(source, width, options).rows];
 }
 
-/** `options` with the host's look where they leave `colorful`, `mermaid`, `linkUrls` or `codeFrame` unset. */
+/** Apply the host's Markdown look to display options the caller has not set. */
 function withHostLook(options: MarkdownOptions): MarkdownOptions {
 	if (
 		options.colorful !== undefined &&
 		options.mermaid !== undefined &&
 		options.linkUrls !== undefined &&
-		options.codeFrame !== undefined
+		options.codeFrame !== undefined &&
+		options.textColors !== undefined
 	)
 		return options;
 	const look = markdownLook();
@@ -932,6 +937,7 @@ function withHostLook(options: MarkdownOptions): MarkdownOptions {
 		mermaid: options.mermaid ?? look.mermaid,
 		linkUrls: options.linkUrls ?? look.linkUrls,
 		codeFrame: options.codeFrame ?? look.codeFrame,
+		textColors: options.textColors ?? look.textColors,
 	};
 }
 

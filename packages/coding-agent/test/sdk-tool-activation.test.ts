@@ -4,8 +4,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { type } from "@oh-my-pi/omptype";
 import type { AgentToolResult, StreamFn } from "@oh-my-pi/pi-agent-core";
-import type { Model, ToolResultMessage } from "@oh-my-pi/pi-ai";
+import type { Context, Model, SimpleStreamOptions, ToolResultMessage } from "@oh-my-pi/pi-ai";
 import { createMockModel } from "@oh-my-pi/pi-ai/providers/mock";
+import { buildTransformedCodexRequestBody } from "@oh-my-pi/pi-ai/providers/openai-codex-responses";
 import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
 import { cfgAutolearnEnabled } from "@oh-my-pi/pi-coding-agent/autolearn/settings";
 import { ModelRegistry } from "@oh-my-pi/pi-coding-agent/config/model-registry";
@@ -321,6 +322,52 @@ describe("createAgentSession defaultInactive tool activation", () => {
 		expect(session.getToolByName("bash")?.label).toBe("Proxied Bash");
 		expect(session.getToolCommandEntries()).toEqual([]);
 		expect(session.getActiveToolNames()).toContain("default_active_tool");
+	});
+
+	it("captures external thinking and text verbosity in an offline Codex payload", async () => {
+		grantAuth("openai-codex");
+		const model = getBundledModel("openai-codex", "gpt-5.6-luna");
+		if (!model || model.api !== "openai-codex-responses") throw new Error("Missing Codex fixture model");
+		const requests: { context: Context; options: SimpleStreamOptions | undefined }[] = [];
+		const session = await open({
+			model,
+			settings: Settings.isolated({ externalThinking: true, textVerbosity: "low" }),
+			captureProviderContext: (context, _model, options) => requests.push({ context, options }),
+		});
+		await session.prompt("Inspect this request without executing tools.");
+		expect(requests).toHaveLength(1);
+		const [request] = requests;
+		expect(request.context.tools?.some(tool => tool.name === "think")).toBe(true);
+		const body = await buildTransformedCodexRequestBody(model as Model<"openai-codex-responses">, request.context, {
+			forceReasoningOff: request.options?.forceReasoningOff,
+			textVerbosity: request.options?.textVerbosity,
+		});
+		expect(body.reasoning).toEqual({ effort: "none" });
+		expect(body.text).toEqual({ verbosity: "low" });
+	});
+
+	it("previews provider reminders without journaling or consuming the following real dispatch", async () => {
+		grantAuth("openai");
+		const captured: Context[] = [];
+		const session = await open({ captureProviderContext: context => captured.push(context) });
+		const before = [...session.sessionManager.getEntries()];
+		const input = {
+			role: "user" as const,
+			content: [{ type: "text" as const, text: "Previewed request" }],
+			timestamp: 1,
+		};
+		const preview = () => session.agent.prepareModelCall([input], session.agent.state.systemPrompt);
+		const first = await preview();
+		expect((await preview()).context.messages).toEqual(first.context.messages);
+		expect(session.sessionManager.getEntries()).toEqual(before);
+		await session.prompt("Previewed request");
+		expect(captured).toHaveLength(1);
+		expect(captured[0]?.messages[0]?.content).toEqual(first.context.messages[0]?.content);
+		expect(
+			session.sessionManager
+				.getEntries()
+				.filter(entry => entry.type === "custom" && entry.customType === "date-cwd-reminder"),
+		).toHaveLength(1);
 	});
 
 	it("activates the private think tool when external thinking is toggled at runtime", async () => {
