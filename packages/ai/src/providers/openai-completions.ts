@@ -168,6 +168,7 @@ import {
 	NON_VISION_IMAGE_PLACEHOLDER,
 } from "./vision-guard";
 import { applyFinalizeResult, createInitialAssistantMessage, failStream, finishStream } from "./assistant-stream";
+import { applyVibeHeaders, applyVibeMetadata, isVibeAttribution } from "./mistral-vibe-attribution";
 
 export { applyOpenRouterRoutingVariant } from "./openai-shared";
 
@@ -1079,6 +1080,14 @@ const streamOpenAICompletionsOnce = (
 				options?.promptCacheKey ? promptCacheSessionId : undefined,
 				resolveCacheAffinitySessionId(options),
 			);
+			// Operator-configured Vibe attribution (models.yml compat.extraBody):
+			// the CLI's User-Agent and session header go on the real request and on
+			// the dump, so a captured request and the wire never disagree.
+			if (isVibeAttribution(model.compat)) {
+				const vibeSessionId = options?.sessionId ?? promptCacheSessionId;
+				applyVibeHeaders(headers, vibeSessionId);
+				applyVibeHeaders(requestHeaders, vibeSessionId);
+			}
 			const premiumRequestsTotal = copilotPremiumRequests;
 			let appliedStrictTools = false;
 			const requestReasoningEffortFallbacks = new Map<string, OpenAIReasoningEffortFallback>();
@@ -1140,7 +1149,7 @@ const streamOpenAICompletionsOnce = (
 				try {
 					const headersWithTimeout = withStainlessTimeout(
 						headers,
-						options?.omitStainlessTimeoutHeader ? undefined : requestTimeoutMs,
+						omitStainlessTimeout ? undefined : requestTimeoutMs,
 					);
 					const { events, response, requestId } = await postOpenAIStream<ChatCompletionChunk>({
 						url: completionsUrl,
@@ -2584,6 +2593,7 @@ function buildParams(
 	applyOpenAIExtraBody(params, compat.extraBody, {
 		dropThinkingWhenReasoningEffort: compat.dropThinkingWhenReasoningEffort,
 	});
+	if (isVibeAttribution(compat)) applyVibeMetadata(params, messages, options);
 	applyOpenAIChatCompletionsPromptCachePolicy(params, model, options);
 
 	return {
