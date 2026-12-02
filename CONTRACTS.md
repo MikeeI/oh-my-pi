@@ -879,6 +879,19 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: `packages/ai/test/mistral-usage.test.ts`.
 - Proof: `momp usage` with a Vibe sign-in key renders both budgets.
 
+### `MOMP-MISTRAL-VIBE-ATTRIBUTION` — Mistral Vibe request attribution
+
+- Disposition: `MOMP-EIGEN`.
+- Contract: a request of the `mistral` provider whose `compat.extraBody` sets `metadata.call_source` to `vibe_code` is attributed to the plan's Vibe allowance, not API credits.
+- Contract: such a request carries the Vibe CLI's `Mistral-Vibe/<version>` User-Agent, an `x-affinity` session header, and a `metadata` block naming the client, host, and turn.
+- Contract: `call_type`, `session_id`, and `message_id` come from the running conversation; operator-supplied metadata fields are preserved.
+- Contract: `x-session-id`, which only this client sends, is absent from attributed requests.
+- Owner: `packages/ai/src/providers/mistral-vibe-attribution.ts`, applied from `packages/ai/src/providers/openai-completions.ts`.
+- Reason: Mistral routes a completion to the Vibe allowance only on that body marker; the credential's origin and the User-Agent are not consulted.
+- Implementation constraint: the opt-in must stay in operator `models.yml`, never in `providers/mistral.kdl`, so a fork default cannot reroute other credentials' billing.
+- Proof: one attributed request moves `vibe_budget.usage_percentage` while `api_budget.usage_percentage` holds.
+- Verification gap: attribution is undocumented Mistral behavior; it can change without notice.
+
 ### `MOMP-STATS-SUMMARY` — Multi-range CLI usage overview
 
 - Disposition: `MOMP-EIGEN`.
