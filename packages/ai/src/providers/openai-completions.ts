@@ -1117,6 +1117,9 @@ const streamOpenAICompletionsOnce = (
 					);
 				}
 				try {
+					// Vibe sends no X-Stainless-Timeout; attributed requests drop it
+					// with the same switch that adds the CLI's other headers.
+					const omitStainlessTimeout = options?.omitStainlessTimeoutHeader || isVibeAttribution(model.compat);
 					const headersWithTimeout = withStainlessTimeout(
 						headers,
 						omitStainlessTimeout ? undefined : requestTimeoutMs,
