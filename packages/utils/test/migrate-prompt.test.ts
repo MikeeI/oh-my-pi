@@ -14,6 +14,30 @@ async function migrate(path: string, write = false) {
 }
 
 describe("migrate-prompt", () => {
+	it("converts list blocks into separator loops that render like the legacy helper", async () => {
+		const directory = await mkdtemp(join(tmpdir(), "migrate-prompt-"));
+		const path = join(directory, "list.md");
+		await writeFile(
+			path,
+			'{{#list environment prefix="- " join="\\n"}}{{label}}: {{value}}{{/list}}|{{#list globs join=", "}}{{this}}{{/list}}',
+		);
+		try {
+			const process = await migrate(path);
+			expect(await process.exited).toBe(0);
+			const converted = await new Response(process.stdout).text();
+			const rendered = compile(converted).render({
+				environment: [
+					{ label: "OS", value: "linux" },
+					{ label: "Shell", value: "bash" },
+				],
+				globs: ["*.ts", "*.md"],
+			});
+			expect(rendered.text).toBe("- OS: linux\n- Shell: bash|*.ts, *.md");
+		} finally {
+			await rm(directory, { recursive: true, force: true });
+		}
+	});
+
 	it("converts nested legacy scopes and preserves rendered output", async () => {
 		const directory = await mkdtemp(join(tmpdir(), "migrate-prompt-"));
 		const path = join(directory, "nested.md");

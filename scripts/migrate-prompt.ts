@@ -4,7 +4,7 @@ import { compile } from "../packages/utils/src/template";
 
 type Scope = { name: string; parent?: Scope };
 type Tag = { content: string; start: number; triple: boolean };
-type Block = { kind: string; tag: Tag; scope?: Scope };
+type Block = { kind: string; tag: Tag; scope?: Scope; suffix?: string };
 
 class MigrationError extends Error {
 	constructor(source: string, offset: number, message: string) {
@@ -173,6 +173,19 @@ function nextLoopName(collection: string, used: Set<string>): string {
 	return result;
 }
 
+/** Literal `{{#list}}` prefix or suffix; the legacy helper inserted it verbatim, without escape decoding. */
+function listAffix(source: string, tag: Tag, value: string | undefined): string {
+	if (value === undefined) return "";
+	const text = value.slice(1, -1);
+	if (/[{}\\]/.test(text))
+		throw new MigrationError(
+			source,
+			tag.start,
+			"list prefix or suffix with braces or backslashes needs manual migration",
+		);
+	return text;
+}
+
 function migrate(source: string): string {
 	const hasV2Statement = /(?<!\{)\{[#%]/.test(source);
 	const hasLegacyBlock = /\{\{(?:[#/!]|!--)/.test(source);
@@ -228,11 +241,32 @@ function migrate(source: string): string {
 				scope = { name, parent: scope };
 				continue;
 			}
+			if (kind === "list") {
+				// Legacy `{{#list xs prefix= suffix= join=}}` wraps each item and joins items with `join`, newline by
+				// default; its `\n`/`\t` separator escapes decode the same way in a Jinja string literal.
+				const [collection, ...settings] = args;
+				if (!collection) throw new MigrationError(source, part.start, "list needs a collection expression");
+				const options = new Map<string, string>();
+				for (const setting of settings) {
+					const match = /^(prefix|suffix|join)=(.+)$/s.exec(setting);
+					if (!match || !quoted(match[2]) || options.has(match[1]))
+						throw new MigrationError(source, part.start, `unsupported list option '${setting}'`);
+					options.set(match[1], match[2]);
+				}
+				const name = nextLoopName(collection, used);
+				const separator = options.get("join") ?? '"\\n"';
+				output += `{% for ${name} in ${convertExpression(source, scope, part, collection)} sep ${separator} %}${listAffix(source, part, options.get("prefix"))}`;
+				blocks.push({ kind, tag: part, scope, suffix: listAffix(source, part, options.get("suffix")) });
+				scope = { name, parent: scope };
+				continue;
+			}
 			throw new MigrationError(source, part.start, `unsupported block helper '${kind}'`);
 		}
 		if (content === "else" || content.startsWith("else ")) {
 			const current = blocks.at(-1);
 			if (!current) throw new MigrationError(source, part.start, "else without an open block");
+			// The legacy list helper never rendered an inverse block, so an else branch has no equivalent.
+			if (current.kind === "list") throw new MigrationError(source, part.start, "list has no else branch");
 			const suffix = content.slice(4).trim();
 			if (!suffix) {
 				output += "{% else %}";
@@ -250,8 +284,9 @@ function migrate(source: string): string {
 			const current = blocks.pop();
 			if (!current || current.kind !== kind)
 				throw new MigrationError(source, part.start, `mismatched closing block '${kind}'`);
-			output += kind === "each" ? "{% endfor %}" : "{% endif %}";
-			if (kind === "each") scope = current.scope;
+			output +=
+				kind === "each" ? "{% endfor %}" : kind === "list" ? `${current.suffix ?? ""}{% endfor %}` : "{% endif %}";
+			if (kind === "each" || kind === "list") scope = current.scope;
 			continue;
 		}
 		if (content.startsWith(">") || content.startsWith("^"))
