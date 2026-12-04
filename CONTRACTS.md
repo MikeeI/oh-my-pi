@@ -149,6 +149,9 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: `test/cli-no-context-files.test.ts` and `test/task/revived-subagent-extension-tools.test.ts`.
 - Coverage: upstream v18.17.0 places fresh and revived Children in pooled worker threads with scoped MCP followers.
 - Required action: compose selected templates on the executing thread and preserve home-thread lifecycle routing.
+- Coverage: upstream v19.4.3 renders a working-directory block in the bundled wrapper when no worktree applies (#13370).
+- Required action: pass the Child's logical `cwd` through the selected wrapper transform, including `--subagent` inspection.
+- Proof: `system-prompt inspect --subagent scout --json` renders the deployed wrapper's working-directory block.
 
 ### `MOMP-PROMPT-OVERRIDES` — Process-scoped Main overrides
 
@@ -442,6 +445,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: upstream `packages/agent/src/agent-loop.ts#executeToolCalls` owns sibling-tool concurrency.
 - Coverage: upstream concurrently executes compatible sibling tool calls already issued by the model.
 - Coverage: upstream v18.18.9 holds a read behind earlier sibling calls that may write, so parallel reads stay correct after a mutating `bash`.
+- Coverage: upstream v19.4.2 runs every independent sibling call in parallel and holds only calls that depend on earlier work.
 - Required action: retain profile scheduling guidance and reuse upstream concurrency without a parallel Read scheduler.
 - Proof: bundled prompt equality against current `upstream/main`.
 - Proof: profile override and fallback cases in `test/tools/tool-prompt-overrides.test.ts`.
@@ -627,8 +631,10 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: a prompt expanded from a file slash command shows its typed `/name args` invocation in live, resumed, and rebuilt transcripts.
 - Contract: the leading `/name` of a confirmed invocation draws as a filled Dracula light-violet `#c8a1ff` chip with bold Dracula `#282a36` text.
 - Contract: ordinary slash-looking text retains normal user styling; copy and rewind retain the original invocation.
-- Owner: upstream `src/modes/interactive/messages.tsx#promptFace` selects the typed invocation and marks command rows.
-- Owner: upstream `src/ui/transcript/messages/chips.ts#chipText` and `#termChips` own the command chip; `src/ui/styles/messages/user.ts#colorChips` fills it.
+- Owner: upstream `src/modes/interactive/messages.tsx#promptFace` builds the row's RichText from the typed invocation and marks command rows.
+- Owner: `src/ui/transcript/messages/user-message.tsx#withCommandChip` marks the leading `/name` natively and for the terminal.
+- Owner: upstream `src/ui/styles/messages/user.ts#paintRichTextChips` fills chips that carry `src/atoms/format.ts#RichTextTermChip.fill`.
+- Coverage: upstream v19.4.3 replaces `chips.ts` with structured RichText atoms (`src/atoms/`) and deletes it.
 - Implementation constraint: a matching optimistic row is replaced by the canonical message so the command chip appears.
 - Owner: `src/modes/controllers/event-controller.ts` owns that replacement in the user `message_start` handler.
 - Contract: the model receives the expanded body unchanged; `UserMessage.commandInvocation` never reaches a provider request.
@@ -1004,7 +1010,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 
 - Disposition: `UPSTREAM-INTEGRIERT`.
 - Contract: rename previews show bounded positions and replacement text and report omitted edits.
-- Owner: current upstream `src/lsp/utils.ts#formatWorkspaceEdit` and `#formatTextEdit` own the rename-preview delta.
+- Owner: upstream `src/lsp/utils.ts#formatWorkspaceEdit` and MOMP-retained `#formatTextEdit` own the rename-preview delta.
+- Coverage: upstream v19.4.3 deletes its unused `formatTextEdit`; the MOMP rename preview keeps the helper and its `TextEdit` import.
 - Contract: workspace `symbols` (`file: "*"`) without `query` searches the `symbol` name, ignoring its `#N` suffix.
 - Reason: a 30-day session audit (2026-11-20) found 18 workspace symbol searches rejected for a missing `query`.
 - Owner: `src/lsp/tool.ts#LspTool.execute` owns the workspace-symbol query fallback.
