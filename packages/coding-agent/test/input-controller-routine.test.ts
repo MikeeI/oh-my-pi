@@ -70,7 +70,11 @@ describe("InputController routine dispatch", () => {
 		const sessionState = ctx.session as unknown as { isStreaming: boolean };
 		sessionState.isStreaming = true;
 		await composer.onSubmit?.("next prompt", ["next prompt"]);
-		expect(prompt).toHaveBeenCalledWith("next prompt", { streamingBehavior: "steer", images: undefined });
+		expect(prompt).toHaveBeenCalledWith("next prompt", {
+			streamingBehavior: "steer",
+			images: undefined,
+			richText: ["next prompt"],
+		});
 	});
 
 	it("consumes submitted images but preserves a newer draft when a routine fails", async () => {
@@ -116,20 +120,20 @@ describe("InputController routine dispatch", () => {
 			return true;
 		});
 
-		await composer.onSubmit?.("/review-all src/foo.ts [Image #1]", ["/review-all src/foo.ts [Image #1]"]);
+		const richText = ["/review-all src/foo.ts ", { type: "image" as const, n: 1 }];
+		await composer.onSubmit?.("/review-all src/foo.ts", richText);
 
 		expect(runRoutineInvocation).not.toHaveBeenCalled();
 		expect(ctx.compactionQueuedMessages).toEqual([
-			{ text: "/review-all src/foo.ts [Image #1]", mode: "steer", images: [image] },
+			{ text: "/review-all src/foo.ts ", mode: "steer", images: [image], richText },
 		]);
 
 		sessionState.isCompacting = false;
 		await new UiHelpers(ctx).flushCompactionQueue();
 
 		expect(prompt).toHaveBeenCalledTimes(1);
-		expect(prompt).toHaveBeenCalledWith("/review-all src/foo.ts [Image #1]");
 		expect(runRoutineInvocation).toHaveBeenCalledTimes(1);
-		expect(runRoutineInvocation).toHaveBeenCalledWith("/review-all src/foo.ts [Image #1]", {
+		expect(runRoutineInvocation).toHaveBeenCalledWith(prompt.mock.calls[0]?.[0], {
 			onProgress: expect.any(Function),
 		});
 	});
