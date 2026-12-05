@@ -16,6 +16,7 @@ import {
 } from "@oh-my-pi/pi-coding-agent/task/subagent-system-prompt";
 import type { AgentDefinition } from "@oh-my-pi/pi-coding-agent/task/types";
 import { __resetDirsFromEnvForTests } from "@oh-my-pi/pi-utils";
+import { createSessionDefaults } from "../helpers/session-defaults";
 
 function model(): Model<Api> {
 	return buildModel({
@@ -35,6 +36,7 @@ function model(): Model<Api> {
 function createYieldingSession(): AgentSession {
 	const listeners: Array<(event: { type: string; [key: string]: unknown }) => void> = [];
 	const session = {
+		...createSessionDefaults(),
 		agent: { state: { systemPrompt: ["test"] } },
 		state: { messages: [] },
 		extensionRunner: undefined,
