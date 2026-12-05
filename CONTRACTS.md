@@ -495,13 +495,13 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: before searching, the model collects all independent queries required for the current step.
 - Contract: independent queries prefer parallel sibling `web_search` calls in one assistant turn.
 - Contract: sequential searches are reserved for queries determined by prior results.
-- Owner: the project-settings `web-search.md` override owns model-visible search scheduling guidance; the bundled prompt stays byte-identical to upstream.
+- Owner: the project-settings Main template's `# Web Search Strategy` section owns model-visible search scheduling guidance.
 - Owner: upstream `packages/agent/src/agent-loop.ts#executeToolCalls` owns shared sibling-tool concurrency.
 - Coverage: upstream concurrently executes compatible sibling tool calls already issued by the model.
-- Coverage: upstream v18.18.9 adds Hacker News guidance (`site:news.ycombinator.com`) to the bundled prompt; the profile override mirrors it.
-- Required action: retain the profile override and model-visible scheduling guidance in Settings.
+- Coverage: the profile uses the bundled `web-search.md` unchanged, including its Hacker News guidance, since settings `273b8e32`.
+- Required action: retain the scheduling guidance in the Main template under the upstream `"web_search" in tools` gate.
 - Required action: do not add a Web Search-specific scheduler for this guidance.
-- Proof: profile override and fallback cases in `test/tools/tool-prompt-overrides.test.ts`.
+- Proof: `system-prompt inspect` renders `Launch all independent portfolio queries in parallel in one assistant turn`.
 
 ### `MOMP-TREE-COMPACT` — Token-efficient directory context
 
