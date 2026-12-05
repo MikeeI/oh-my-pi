@@ -152,6 +152,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v19.4.3 renders a working-directory block in the bundled wrapper when no worktree applies (#13370).
 - Required action: pass the Child's logical `cwd` through the selected wrapper transform, including `--subagent` inspection.
 - Proof: `system-prompt inspect --subagent scout --json` renders the deployed wrapper's working-directory block.
+- Coverage: upstream v19.4.4 lets an executor monitor own a Child's continuations (`AgentSession#ownContinuations`), so a restored yield reaches its parent once (#21739).
+- Required action: build Child session fakes in template proofs on upstream `test/helpers/session-defaults.ts#createSessionDefaults`.
 
 ### `MOMP-PROMPT-OVERRIDES` — Process-scoped Main overrides
 
