@@ -261,6 +261,19 @@ describe("streamed JSONL resume offsets", () => {
 		expect(loaded.entries).toEqual(reference.entries);
 		expect(loaded.malformedRecords).toBe(0);
 	});
+
+	// MOMP-CONVERSATION-SEARCH parses only appended journal bytes: `startByte` is the read position and
+	// `maxBytes` counts from it, so a regression re-projects the header and prefix or drops the window.
+	it("visits only the byte window that starts at startByte", async () => {
+		const lines = [HEADER_LINE, msg("a", "s1", "first"), msg("b", "a", "second"), msg("c", "b", "third")];
+		const content = `${lines.join("\n")}\n`;
+		const startByte = Buffer.byteLength(`${lines[0]}\n${lines[1]}\n`);
+		const maxBytes = Buffer.byteLength(`${lines[2]}\n`);
+		const { visited, malformed, titleSlot } = await visit(content, { startByte, maxBytes });
+		expect(ids(visited)).toEqual(["b"]);
+		expect(malformed).toBe(0);
+		expect(titleSlot).toBeUndefined();
+	});
 });
 
 describe("readSessionHeaderId", () => {
