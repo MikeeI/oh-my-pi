@@ -761,7 +761,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Reason: Bun 1.4.3 `Bun.JSONL.parseChunk` parses typed arrays about 2.4x slower than strings on session JSONL.
 - Reason: `MOMP-CONVERSATION-SEARCH` needs `startByte` to parse only appended journal bytes.
 - Required action: retain this delta until upstream or Bun removes the typed-array cost and offers an offset start.
-- Proof: `test/session-loader-stream.test.ts`, including the invalid-UTF-8 unfinished-value case.
+- Proof: `test/session-loader-stream.test.ts`, including the invalid-UTF-8 unfinished-value case and the `startByte` window case.
 - Proof: `bench:conversation-search -- --scope all` before and after the delta.
 
 ### `MOMP-CACHE-MISS-COLOR` — Prominent cache-miss foreground
