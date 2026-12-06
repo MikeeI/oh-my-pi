@@ -29,7 +29,12 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 
 - Disposition: `MOMP-EIGEN`.
 - Contract: `SYSTEM.template.md` is the canonical MOMP Main template source and uses the upstream Jinja grammar.
-- Contract: raw `--system-prompt`, `SYSTEM.md`, `APPEND_SYSTEM.md`, and `--append-system-prompt` remain literal.
+- Contract: raw `--system-prompt`, `SYSTEM.md`, `APPEND_SYSTEM.md`, and `--append-system-prompt` are never rendered as templates.
+- Coverage: upstream v19.4.7 expands `@path` imports in discovered `SYSTEM.md` and in `APPEND_SYSTEM.md` or `--append-system-prompt` files (#17294).
+  An explicit `--system-prompt` file and literal prompt text stay verbatim.
+- Required action: apply that expansion in `src/main.ts#buildDiscoveredSystemPromptOptions` through `resolvePromptInput`'s `expandAtImports`.
+- Coverage: upstream v19.4.7 prunes wire tool descriptions only while the sent prompt carries the inlined tool inventory (#21939).
+- Required action: apply that gate to the transformed and custom prompt paths of `src/sdk.ts`'s `rebuildSystemPrompt`.
 - Contract: precedence is explicit raw prompt, project raw, project template, user raw, user template, built-in base.
 - Contract: an explicitly empty raw prompt remains selected and suppresses discovered templates.
 - Contract: raw and template siblings select raw and surface the suppression warning.
@@ -64,6 +69,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: `test/system-prompt-templates.test.ts`.
 - Proof: prompt-source cases in `test/acp-mcp-isolation.test.ts`.
 - Proof: `test/agent-session-tool-rebuild-skip.test.ts`.
+- Proof: discovered `SYSTEM.md` and `APPEND_SYSTEM.md` expansion in upstream `test/system-prompt-at-imports.test.ts`, adapted to the MOMP discovery seam.
 
 ### `MOMP-WORKSTATION-CONTEXT` — Compact execution context
 
@@ -746,8 +752,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: an unfinished value resumes at its exact byte offset, including after invalid UTF-8.
 - Contract: `startByte` resumes a visit at a line boundary without peeling a title slot.
 - Contract: `maxBytes` limits the byte count after `startByte`, not an absolute end offset.
-- Coverage: upstream v18.13.0 caps streams manually to avoid bounded-slice hangs and overreads on macOS and Windows.
-- Required action: preserve that cap and pass byte lengths from the conversation projection owner.
+- Coverage: upstream v19.4.6 reads through one reused `fs.FileHandle` buffer, 64 KiB first and doubling to 1 MiB, capped at the size at open.
+- Required action: start that handle's reads at `startByte`, cap them at `maxBytes` and the size after `startByte`, and pass byte lengths from the conversation projection owner.
 - Coverage: upstream v18.14.0 bounds malformed-record recovery with growing newline-cut parse windows.
 - Required action: retain that window over decoded text and map consumed UTF-16 positions back to exact byte offsets.
 - Owner: upstream `src/session/session-loader.ts#visitEntriesFromFileStream` owns streamed journal parsing.
@@ -821,6 +827,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Reason: upstream 18.7.0 aborts unfinished speculation before establishing that its replacement can run.
 - Source: https://github.com/can1357/oh-my-pi/blob/e0fc1cf4ea354b445a359b37fa5eb58deaa85598/packages/coding-agent/src/session/session-maintenance.ts#L2361-L2373
 - Upstream: https://github.com/can1357/oh-my-pi/pull/20201 (ISSUE-034) carries this closure; the abort still reproduces on `upstream/main@88295533e6`.
+- Coverage: upstream v19.4.6 advances to the next method after a native failure whose transport already retried (#21885); a failed adopted snapshot takes that branch.
 - Required action: retain this upstreamable delta until upstream safely adopts running remote speculation.
 - Proof: grace-cap adoption and post-snapshot replay in `test/compaction-speculation.test.ts`.
 - Proof: cancellation, late completion, remaining deadline, failure fallback, and reset-during-wait in that test file.
@@ -982,8 +989,10 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `src/cli/browser-relay-cli.ts` and `src/commands/browser-relay.ts` brand copyable relay commands after upstream v19.1.0 moved hosting into the extension's native host.
 - Reason: a shared daemon keeps one `ps` board and one shared-browser claim, while separate directories would race the shared Chrome profile.
 - Coverage: daemon builds compare the shared Utils `VERSION` plus a file-mtime stamp, so the MOMP suffix never orders builds and the newest install wins without ping-pong.
+- Coverage: upstream v19.4.7 keeps re-asking a busy daemon to upgrade while a connection lives (#21943), so the newest install can replace a shared daemon mid-session.
 - Proof: an isolated `OMP_DAEMON_DIR` daemon spawned by the source candidate served installed `omp ps --json` and source `ps --json` from one PID.
 - Owner: `src/ui/welcome/tips.ts#welcomeTip` brands copyable startup-tip invocations with `APP_DISPLAY_NAME`.
+- Owner: `src/commands/auth.ts` brands auth transfer, key-rotation recovery, and usage hints.
 - Owner: `src/modes/interactive/update-notice.tsx#UpdateNotice` renders the identity owner's update source label and action.
 - Owner: `src/extensibility/plugins/legacy-pi-compat.ts` owns installed-package self-import compatibility.
 - Coverage: upstream `loadLegacyPiModule` loads custom tools.

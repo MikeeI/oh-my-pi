@@ -205,7 +205,7 @@ async function runKey(value: string | undefined): Promise<void> {
 	} catch (error) {
 		if (error instanceof CredentialRekeyError) {
 			process.stderr.write(
-				`${chalk.red(`error: ${error.message}. Run \`omp auth key -\` with the previous key below to restore it.`)}\n`,
+				`${chalk.red(`error: ${error.message}. Run \`${APP_DISPLAY_NAME} auth key -\` with the previous key below to restore it.`)}\n`,
 			);
 			process.stdout.write(`${error.previousMasterKey}\n`);
 			process.exitCode = 1;
@@ -252,7 +252,7 @@ export default class Auth extends Command {
 			throw new CliUsageError(`Unexpected argument "${argv[2]}". Usage: ${APP_DISPLAY_NAME} auth import <file|->`);
 		}
 		if (action === "key" && argv.length > 2) {
-			throw new CliUsageError(`Unexpected argument "${argv[2]}". Usage: omp auth key [<key>|-]`);
+			throw new CliUsageError(`Unexpected argument "${argv[2]}". Usage: ${APP_DISPLAY_NAME} auth key [<key>|-]`);
 		}
 		// The master key protects this machine's agent.db, broker or not.
 		if (action === "key") {
