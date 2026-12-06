@@ -7,12 +7,11 @@ import { clearCache as clearFsCache } from "@oh-my-pi/pi-coding-agent/capability
 import { parseArgs } from "@oh-my-pi/pi-coding-agent/cli/args";
 import { ModelRegistry } from "@oh-my-pi/pi-coding-agent/config/model-registry";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
-import { buildSessionOptions } from "@oh-my-pi/pi-coding-agent/main";
+import { buildDiscoveredSystemPromptOptions, buildSessionOptions } from "@oh-my-pi/pi-coding-agent/main";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import {
 	type BuildSystemPromptOptions,
 	buildSystemPrompt,
-	discoverSystemPromptOverride,
 	resolvePromptInput,
 } from "@oh-my-pi/pi-coding-agent/system-prompt";
 import { __resetDirsFromEnvForTests, CONFIG_DIR_NAME, getProjectDir, setProjectDir, TempDir } from "@oh-my-pi/pi-utils";
@@ -107,7 +106,10 @@ describe("system prompt file @-imports", () => {
 				modelRegistry,
 				settings,
 			);
-			expect(sessionOptions.appendSystemPrompt).toBe("Shared style rule.\nProject testing rule.\n");
+			// MOMP-PROMPT-MAIN appends discovered APPEND_SYSTEM.md as the last block of the systemPrompt override.
+			const systemPrompt = sessionOptions.systemPrompt;
+			if (typeof systemPrompt !== "function") throw new Error("expected a systemPrompt override");
+			expect(systemPrompt(["Default prompt."]).at(-1)).toBe("Shared style rule.\nProject testing rule.\n");
 		} finally {
 			setProjectDir(originalProjectDir);
 			authStorage.close();
@@ -123,15 +125,13 @@ describe("system prompt file @-imports", () => {
 		);
 	});
 
-	it("expands imports in a SYSTEM.md file", async () => {
+	// MOMP-PROMPT-MAIN discovers SYSTEM.md at the CLI/ACP seam, so `buildSystemPrompt` alone never selects it.
+	it("expands imports in a discovered SYSTEM.md file", async () => {
 		const systemPath = path.join(cwd, CONFIG_DIR_NAME, "SYSTEM.md");
 		await Bun.write(systemPath, "Custom prompt.\n@~/shared/style.md\n");
 
-		const override = await discoverSystemPromptOverride(cwd);
-		expect(override).toEqual({ kind: "text", path: systemPath, content: "Custom prompt.\nShared style rule.\n" });
-
-		const text = (await buildSystemPrompt(options())).systemPrompt.join("\n\n");
-		expect(text).toContain("Shared style rule.");
-		expect(text).not.toContain("@~/shared/style.md");
+		const { systemPrompt } = await buildDiscoveredSystemPromptOptions({ cwd });
+		if (typeof systemPrompt !== "function") throw new Error("expected a systemPrompt override");
+		expect(systemPrompt(["Default prompt."])[0]).toBe("Custom prompt.\nShared style rule.\n");
 	});
 });
