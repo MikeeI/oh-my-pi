@@ -8,7 +8,7 @@ Contribution-Priority: High
 Root-Cause-Confidence: High
 Finding-Category: Correctness
 Created: 2026-11-22
-Updated: 2026-11-25
+Updated: 2026-12-06
 Source: `upstream/main@88295533e6`
 
 ## Root-Cause
@@ -66,14 +66,16 @@ Revalidate the snapshot after the wait; failure, deadline, or invalidation advan
 ## Pull-Request-Implementation
 
 Branch: `fix/issue-034`
-Base: `upstream/main@76b7d843d5` (rebased 2026-11-25 from `upstream/main@88295533e6`)
+Base: `upstream/main@8a4926cf60` (rebased 2026-12-06 from `upstream/main@76b7d843d5`; local only, `origin/fix/issue-034` still holds `ea8d5e5de1`)
 Scope: Adopt an eligible running remote speculation at the grace cap instead of aborting it; bridge speculation keeps the abort; upstream's existing interval-preservation test stays unchanged.
-Commit: `c6d6e6bce6`; attribution `d709f09d47`; review fix `ea8d5e5de1` (exclude `bridge` runs, await `speculationCompletion()` in tests); the CHANGELOG entry sits under `[Unreleased]` `### Fixed`.
+Commit: `6d0f2311be`; attribution `164257cba3`; review fix `cdd0d05e68` (exclude `bridge` runs, await `speculationCompletion()` in tests); the CHANGELOG entry sits under `[Unreleased]` `### Fixed`.
+Rebase: upstream v19.4.6 folded the test host options into `HostOptions` and replaced `useNativeCompactionModel` with `useModel`; the tests now use both, and `onAutoCompactionStart` joins `HostOptions`.
 Push: `MikeeI/oh-my-pi:fix/issue-034`
 Checks:
 
-- `bun test packages/coding-agent/test/compaction-speculation.test.ts` on `ea8d5e5de1` → 44 pass, 0 fail, 184 expects.
-- `bun --cwd=packages/coding-agent check` on `ea8d5e5de1` → pass.
+- `bun test packages/coding-agent/test/compaction-speculation.test.ts` on `cdd0d05e68` → 42 pass, 0 fail, 177 expects (upstream's base file shrank since `ea8d5e5de1`).
+- The adoption case fails on `upstream/main@8a4926cf60` with `Received: true` for the request signal's `aborted`.
+- `bun --cwd=packages/coding-agent check` on `cdd0d05e68` → pass.
 
 ## Publication-Blockers
 
@@ -81,9 +83,9 @@ None.
 
 ## Next-Action
 
-Summary: Await maintainer review
-Action: Await maintainer review of PR #20201 and address requested changes.
-Done-When: PR #20201 is merged, declined, or receives actionable review.
+Summary: Approve rebased PR push
+Action: Show the user the rebased branch and push `fix/issue-034` to `origin` with `--force-with-lease=fix/issue-034:ea8d5e5de1` only after explicit approval, then await maintainer review.
+Done-When: PR #20201 carries the rebased commits, or the user declines the push.
 
 ## Publication-Draft
 
