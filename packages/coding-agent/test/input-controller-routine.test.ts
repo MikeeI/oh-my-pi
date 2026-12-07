@@ -27,6 +27,7 @@ function makeCtx() {
 		withLocalSubmission: async (_text, fn) => fn(),
 		hasActiveBtw: () => false,
 		hasActiveOmfg: () => false,
+		isGuidedGoalInterviewActive: () => false,
 	});
 	const helpers = new UiHelpers(ctx);
 	ctx.queueCompactionMessage = helpers.queueCompactionMessage.bind(helpers);
