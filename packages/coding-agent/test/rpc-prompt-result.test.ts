@@ -673,13 +673,9 @@ describe("RpcPromptResults", () => {
 	test("settles after a held routine releases its prompt admission on success or failure", async () => {
 		for (const failed of [false, true]) {
 			const frames: object[] = [];
-			const session = {
-				isRunActive: false,
-				isStreaming: false,
-				isRunningRoutine: true,
-				hasAdmittedSubmission: true,
-				queuedMessageCount: 0,
-			};
+			const session = fakeSettleSession();
+			session.isRunningRoutine = true;
+			session.hasAdmittedSubmission = true;
 			const watcher = new RpcSessionSettleWatcher(session, frame => frames.push(frame));
 			const results = new RpcPromptResults(session, frame => frames.push(frame), undefined, {
 				settledWithoutRun: () => void watcher.check(),
