@@ -564,8 +564,9 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v18.22.0 folds idle quiet checks into `src/session/session-settle.ts#isSessionSettled` beside `isRunActive`.
 - Required action: keep `isRunningRoutine` in that shared predicate, which idle maintenance and RPC settlement both consume.
 - Required action: refresh idle maintenance at routine acquisition and release without blocking routine-owned prompt admission.
-- Required action: re-check RPC settlement after locally handled routine prompts release their admission and routine token.
-- Owner: upstream `src/modes/rpc/rpc-prompt-results.ts#RpcPromptResults` owns that completion notification.
+- Contract: RPC settlement re-checks after locally handled routine prompts release their admission and routine token.
+- Coverage: upstream v19.4.8 `src/modes/rpc/rpc-prompt-results.ts#RpcPromptResults` re-checks settlement after local completion and failure.
+- Required action: keep that upstream owner byte-identical; the routine predicate input is the only retained settle delta.
 - Proof: held-routine completion and failure ordering in `test/rpc-prompt-result.test.ts`.
 - Contract: routines never weaken file-command or prompt-template precedence.
 - Owner: `src/capability/routine.ts` owns the capability contract.
