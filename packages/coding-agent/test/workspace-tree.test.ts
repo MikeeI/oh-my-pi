@@ -174,7 +174,7 @@ describe("buildWorkspaceTree", () => {
 	});
 
 	it("keeps the workspace tree stable without metadata that belongs to directory listings", async () => {
-		using temp = TempDir.createSync("@workspace-tree-");
+		using temp = TempDir.createSync("workspace-tree-");
 		const fixed = Date.UTC(2025, 0, 2, 3, 4, 0) - BASE;
 		await seed(temp.path(), { "stable.txt": fixed });
 		const first = await buildWorkspaceTree(temp.path());
