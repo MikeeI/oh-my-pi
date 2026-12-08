@@ -35,7 +35,7 @@ describe("AgentSession routine lock", () => {
 	});
 
 	it("rejects direct follow-up while a routine step is active", async () => {
-		tempDir = TempDir.createSync("@pi-routine-lock-");
+		tempDir = TempDir.createSync("pi-routine-lock-");
 		authStorage = await AuthStorage.create(path.join(tempDir.path(), "testauth.db"));
 		authStorage.keys.setRuntime("anthropic", "test-key");
 		const modelRegistry = new ModelRegistry(authStorage);
@@ -74,7 +74,7 @@ describe("AgentSession routine lock", () => {
 	});
 
 	it("rejects idle settlement and snapshot forks while a routine is paused between turns", async () => {
-		tempDir = TempDir.createSync("@pi-routine-snapshot-lock-");
+		tempDir = TempDir.createSync("pi-routine-snapshot-lock-");
 		authStorage = await AuthStorage.create(path.join(tempDir.path(), "testauth.db"));
 		authStorage.keys.setRuntime("anthropic", "test-key");
 		const modelRegistry = new ModelRegistry(authStorage);
@@ -124,7 +124,7 @@ describe("AgentSession routine lock", () => {
 	});
 
 	it.each(["error", "cancelled"] as const)("does not complete after a terminal %s", async outcome => {
-		tempDir = TempDir.createSync("@pi-routine-outcome-");
+		tempDir = TempDir.createSync("pi-routine-outcome-");
 		authStorage = await AuthStorage.create(path.join(tempDir.path(), "testauth.db"));
 		const lastStepStarted = Promise.withResolvers<void>();
 		const releaseLastStep = Promise.withResolvers<void>();
@@ -190,7 +190,7 @@ describe("AgentSession routine lock", () => {
 	});
 
 	it("restores rejected user drafts without exposing an internal routine step as a draft", async () => {
-		tempDir = TempDir.createSync("@pi-routine-draft-");
+		tempDir = TempDir.createSync("pi-routine-draft-");
 		authStorage = await AuthStorage.create(path.join(tempDir.path(), "testauth.db"));
 		const model = createMockModel({ responses: [] });
 		const agent = new Agent({ initialState: { model, systemPrompt: ["Test"], tools: [], messages: [] } });
@@ -212,7 +212,7 @@ describe("AgentSession routine lock", () => {
 	});
 
 	it("rejects a routine that would shadow a file command on sessions without command advertisement", async () => {
-		tempDir = TempDir.createSync("@pi-routine-catalog-");
+		tempDir = TempDir.createSync("pi-routine-catalog-");
 		authStorage = await AuthStorage.create(path.join(tempDir.path(), "testauth.db"));
 		const model = getBundledModel("anthropic", "claude-sonnet-4-5");
 		if (!model) throw new Error("Expected built-in anthropic model to exist");
