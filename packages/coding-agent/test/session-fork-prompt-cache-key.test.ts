@@ -141,7 +141,7 @@ describe("provider prompt-cache key session affinity", () => {
 	});
 
 	it("keeps explicit SDK cache affinity even when a template changes", async () => {
-		using tempDir = TempDir.createSync("@omp-prompt-cache-template-explicit-");
+		using tempDir = TempDir.createSync("omp-prompt-cache-template-explicit-");
 		const { cwd, manager } = await forkFixture(tempDir);
 		await withSession(
 			tempDir,
@@ -175,7 +175,7 @@ describe("provider prompt-cache key session affinity", () => {
 		}
 	});
 	it("does not pre-pin parent prompt-cache affinity for a CLI AGENTS override", async () => {
-		using tempDir = TempDir.createSync("@omp-prompt-cache-agents-cli-");
+		using tempDir = TempDir.createSync("omp-prompt-cache-agents-cli-");
 		const { cwd, manager } = await forkFixture(tempDir);
 		const authStorage = await AuthStorage.create(tempDir.join("agents-cli-auth.db"));
 		const agentsFile = tempDir.join("strict.md");
@@ -203,7 +203,7 @@ describe("provider prompt-cache key session affinity", () => {
 		] as const;
 
 		for (const entry of cases) {
-			using tempDir = TempDir.createSync(`@omp-prompt-cache-discovered-${entry.name}-`);
+			using tempDir = TempDir.createSync(`omp-prompt-cache-discovered-${entry.name}-`);
 			const fork = await forkFixture(tempDir);
 			const promptPath = path.join(fork.cwd, ".omp", entry.fileName);
 			await fs.mkdir(path.dirname(promptPath), { recursive: true });
@@ -217,7 +217,7 @@ describe("provider prompt-cache key session affinity", () => {
 	});
 
 	it("retains fork cache affinity when Main has no effective prompt override", async () => {
-		using tempDir = TempDir.createSync("@omp-prompt-cache-main-inherited-");
+		using tempDir = TempDir.createSync("omp-prompt-cache-main-inherited-");
 		const options = await buildMainOptions(tempDir, await forkFixture(tempDir));
 
 		expect(options.systemPrompt).toBeUndefined();
@@ -227,7 +227,7 @@ describe("provider prompt-cache key session affinity", () => {
 	});
 
 	it("keeps explicit Main cache affinity when a discovered template changes prompt shape", async () => {
-		using tempDir = TempDir.createSync("@omp-prompt-cache-main-explicit-");
+		using tempDir = TempDir.createSync("omp-prompt-cache-main-explicit-");
 		const fork = await forkFixture(tempDir);
 		const templatePath = path.join(fork.cwd, ".omp", "SYSTEM.template.md");
 		await fs.mkdir(path.dirname(templatePath), { recursive: true });
@@ -240,7 +240,7 @@ describe("provider prompt-cache key session affinity", () => {
 		expect(options.providerPromptCacheKeySource).toBe("explicit");
 	});
 	it("does not inherit parent prompt-cache affinity for a direct SDK AGENTS override", async () => {
-		using tempDir = TempDir.createSync("@omp-prompt-cache-agents-sdk-");
+		using tempDir = TempDir.createSync("omp-prompt-cache-agents-sdk-");
 		const { cwd, manager } = await forkFixture(tempDir);
 		const agentsFile = tempDir.join("strict.md");
 		await Bun.write(agentsFile, "Use strict test instructions.");

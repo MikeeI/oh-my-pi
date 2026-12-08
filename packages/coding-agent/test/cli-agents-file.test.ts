@@ -61,7 +61,7 @@ describe("parseArgs — process-scoped prompt file flags", () => {
 	});
 
 	it("forwards the exact values into session creation", async () => {
-		using tempDir = TempDir.createSync("@omp-prompt-files-");
+		using tempDir = TempDir.createSync("omp-prompt-files-");
 		const authStorage = await AuthStorage.create(path.join(tempDir.path(), "auth.db"));
 		const settings = Settings.isolated({ "marketplace.autoUpdate": "off" });
 		let observedOptions: CreateAgentSessionOptions | undefined;
@@ -100,7 +100,7 @@ describe("parseArgs — process-scoped prompt file flags", () => {
 	});
 
 	it("rejects explicit empty paths during strict resolution", async () => {
-		using tempDir = TempDir.createSync("@omp-prompt-files-empty-");
+		using tempDir = TempDir.createSync("omp-prompt-files-empty-");
 
 		await expect(loadProjectContextFiles({ cwd: tempDir.path(), userAgentsFile: "" })).rejects.toThrow(
 			"--agents-file requires a non-empty path",
@@ -114,7 +114,7 @@ describe("parseArgs — process-scoped prompt file flags", () => {
 	});
 
 	it("rejects a whitespace-only explicit AGENTS file instead of suppressing valid user context", async () => {
-		using tempDir = TempDir.createSync("@omp-prompt-files-blank-");
+		using tempDir = TempDir.createSync("omp-prompt-files-blank-");
 		const agentsFile = path.join(tempDir.path(), "custom-agents.md");
 		await Bun.write(agentsFile, " \n ");
 

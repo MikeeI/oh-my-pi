@@ -181,7 +181,7 @@ steps:
 
 	test("fails visibly when routine parsing or directory scanning fails", async () => {
 		const originalAgentDir = getAgentDir();
-		const tempDir = TempDir.createSync("@pi-invalid-routine-");
+		const tempDir = TempDir.createSync("pi-invalid-routine-");
 		const globFailure = spyOn(natives, "glob");
 		try {
 			setAgentDir(path.join(tempDir.path(), "agent"));
