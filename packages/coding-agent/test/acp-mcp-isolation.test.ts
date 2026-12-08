@@ -172,7 +172,7 @@ describe("createAcpSessionFactory scope rebuild after discovery", () => {
 
 describe("createAcpSessionFactory system prompts per workspace", () => {
 	it("resolves the target workspace template and append instead of launch-cwd sources", async () => {
-		using dir = TempDir.createSync("@pi-acp-system-prompt-");
+		using dir = TempDir.createSync("pi-acp-system-prompt-");
 		const workspace = dir.join("workspace");
 		const templatePath = `${workspace}/.omp/SYSTEM.template.md`;
 		await Bun.write(templatePath, "Workspace template {{cwd}}");
@@ -192,7 +192,7 @@ describe("createAcpSessionFactory system prompts per workspace", () => {
 	});
 
 	it("keeps explicit CLI sources above target workspace discovery", async () => {
-		using dir = TempDir.createSync("@pi-acp-system-prompt-explicit-");
+		using dir = TempDir.createSync("pi-acp-system-prompt-explicit-");
 		const workspace = dir.join("workspace");
 		await Bun.write(`${workspace}/.omp/SYSTEM.template.md`, "Workspace template {{cwd}}");
 		await Bun.write(`${workspace}/.omp/APPEND_SYSTEM.md`, "Workspace append");
@@ -213,7 +213,7 @@ describe("createAcpSessionFactory system prompts per workspace", () => {
 	});
 
 	it("fails session creation when the selected workspace template is malformed", async () => {
-		using dir = TempDir.createSync("@pi-acp-system-prompt-malformed-");
+		using dir = TempDir.createSync("pi-acp-system-prompt-malformed-");
 		const workspace = dir.join("workspace");
 		const template = `${workspace}/.omp/SYSTEM.template.md`;
 		await Bun.write(template, "{% if cwd %}");

@@ -126,6 +126,9 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Required action: preserve that handoff through Task, Eval, Vibe, and fresh or revived executor specs separately from prompt snapshots.
 - Required action: retain Child template composition at the current upstream fresh-Child construction seams.
 - Required action: pass normalized parent task depth to the current completion-probe owner after capability resolution.
+- Coverage: upstream v19.4.9 renders `task.pendingJobs` (`pendingJobsPolicy`) into the bundled wrapper.
+- Required action: forward `pendingJobs` through the selected wrapper transform so every wrapper source receives it.
+- Proof: the pending-jobs case in `test/task/subagent-system-template.test.ts`.
 - Required action: keep source snapshots in that spec and recreate transforms without retaining live sessions.
 - Proof: `test/task/subagent-system-template.test.ts`.
 - Proof: `test/context-file-inheritance.test.ts`.
@@ -1077,6 +1080,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: project-settings `SYSTEM.template.md` owns guidance inside `{% if textColors %}`.
 - Reason: upstream treats `<span>` as zero-width structure and has no opt-in foreground-span or model-guidance contract.
 - Coverage: upstream v19.2.1 replaces the component Markdown renderer with Tern's `packages/tui/src/text/markdown/` renderer; MOMP re-implemented span scopes in its inline renderer.
+- Coverage: upstream v19.4.9 `printMode` sets `interactiveChrome` and drops LaTeX/color and personality guidance from print runs.
+- Required action: keep `textColors` gated on MOMP UI prompt guidance; `printMode` composes with it rather than replacing it.
 - Verification gap: native (TSP) hosts render Markdown themselves and do not yet draw span colors.
 - Required action: retain the minimal setting, renderer, and conditional-template closure at existing owners.
 - Proof: span scope, restoration, line-break trimming, and disabled rendering in `packages/tui/test/markdown/text-colors.test.ts`.

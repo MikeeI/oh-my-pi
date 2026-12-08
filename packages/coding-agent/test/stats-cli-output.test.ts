@@ -23,7 +23,7 @@ function isolatedEnv(home: string): NodeJS.ProcessEnv {
 
 describe("stats CLI output", () => {
 	it("keeps sync diagnostics on stderr so JSON is the only stdout payload", async () => {
-		using tempDir = TempDir.createSync("@omp-coding-stats-output-");
+		using tempDir = TempDir.createSync("omp-coding-stats-output-");
 		const child = Bun.spawn([process.execPath, CLI_ENTRY, "stats", "--json"], {
 			cwd: CODING_AGENT_PACKAGE,
 			env: isolatedEnv(tempDir.path()),

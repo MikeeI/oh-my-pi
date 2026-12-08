@@ -40,7 +40,7 @@ async function writeBenchmarkSession(
 
 describe("conversation search benchmark", () => {
 	it("measures a frozen real-session corpus while excluding the active session", async () => {
-		using tempDir = TempDir.createSync("@omp-conversation-search-benchmark-");
+		using tempDir = TempDir.createSync("omp-conversation-search-benchmark-");
 		const cwd = tempDir.path();
 		const sessionDir = tempDir.join("sessions");
 		const retainedSession = tempDir.join("sessions/retained.jsonl");
