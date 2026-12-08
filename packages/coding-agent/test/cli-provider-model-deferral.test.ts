@@ -98,7 +98,7 @@ test("print-mode suggestions for a provider-qualified miss never list other prov
 }, 60_000);
 
 test("print mode rejects a stale configured default instead of changing models", async () => {
-	using home = TempDir.createSync("@pi-cli-stale-default-");
+	using home = TempDir.createSync("pi-cli-stale-default-");
 	await Bun.write(
 		home.join(".omp", "agent", "config.yml"),
 		"modelRoles:\n  default: anthropic/claude-sonnet-9-9\nretry:\n  enabled: false\n",

@@ -41,7 +41,7 @@ describe("InteractiveMode routine autocomplete", () => {
 		initTheme();
 		resetSettingsForTest();
 		resetCapabilities();
-		tempDir = TempDir.createSync("@pi-routine-autocomplete-");
+		tempDir = TempDir.createSync("pi-routine-autocomplete-");
 		originalAgentDir = getAgentDir();
 		setAgentDir(path.join(tempDir.path(), "agent"));
 		resetCapabilities();

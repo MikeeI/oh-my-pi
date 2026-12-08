@@ -300,9 +300,9 @@ describe("structured subagent policy", () => {
 	});
 
 	it("keeps concurrent Child discovery isolated between profiles in the same workspace", async () => {
-		using workspace = TempDir.createSync("@omp-discovery-workspace-");
-		using firstProfile = TempDir.createSync("@omp-discovery-first-");
-		using secondProfile = TempDir.createSync("@omp-discovery-second-");
+		using workspace = TempDir.createSync("omp-discovery-workspace-");
+		using firstProfile = TempDir.createSync("omp-discovery-first-");
+		using secondProfile = TempDir.createSync("omp-discovery-second-");
 		const scoutFrontmatter = "---\nname: scout\ndescription: Profile scout\ntools: read\n---\n";
 		await Bun.write(firstProfile.join("prompts", "agents", "scout.md"), `${scoutFrontmatter}FIRST_PROFILE\n`);
 		await Bun.write(secondProfile.join("prompts", "agents", "scout.md"), `${scoutFrontmatter}SECOND_PROFILE\n`);
