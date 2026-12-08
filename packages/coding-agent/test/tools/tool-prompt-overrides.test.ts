@@ -34,7 +34,7 @@ function createSession(agentDir: string = MISSING_AGENT_DIR): ToolSession {
 
 describe("profile-scoped tool prompts", () => {
 	it("renders a profile-scoped read.md instead of the bundled prompt", async () => {
-		using tempDir = TempDir.createSync("@omp-read-prompt-");
+		using tempDir = TempDir.createSync("omp-read-prompt-");
 		await Bun.write(
 			tempDir.join("prompts", "tools", "read.md"),
 			"CUSTOM_READ {% if IS_HL_MODE %}hash{% else %}plain{% endif %}",
@@ -46,7 +46,7 @@ describe("profile-scoped tool prompts", () => {
 	});
 
 	it("rejects an empty selected read.md instead of silently using the bundled prompt", async () => {
-		using tempDir = TempDir.createSync("@omp-read-prompt-empty-");
+		using tempDir = TempDir.createSync("omp-read-prompt-empty-");
 		await Bun.write(tempDir.join("prompts", "tools", "read.md"), " \n");
 
 		expect(() => new ReadTool(createSession(tempDir.path()))).toThrow("read tool prompt must not be empty");
@@ -59,7 +59,7 @@ describe("profile-scoped tool prompts", () => {
 	});
 
 	it("renders a profile-scoped bash.md instead of the bundled prompt", async () => {
-		using tempDir = TempDir.createSync("@omp-bash-prompt-");
+		using tempDir = TempDir.createSync("omp-bash-prompt-");
 		await Bun.write(tempDir.join("prompts", "tools", "bash.md"), "CUSTOM_BASH threshold={{autoBackgroundSeconds}}");
 
 		const description = new BashTool(createSession(tempDir.path())).description;
@@ -74,7 +74,7 @@ describe("profile-scoped tool prompts", () => {
 	});
 
 	it("refreshes a memoized Glob override and rejects a selected source that becomes empty", async () => {
-		using tempDir = TempDir.createSync("@omp-glob-prompt-");
+		using tempDir = TempDir.createSync("omp-glob-prompt-");
 		const source = tempDir.join("prompts", "tools", "glob.md");
 		await Bun.write(source, "CUSTOM_GLOB {% if scoutAvailable %}scout{% endif %}");
 		const tool = new GlobTool(createSession(tempDir.path()));
@@ -87,7 +87,7 @@ describe("profile-scoped tool prompts", () => {
 	});
 
 	it("renders task.md with the current Task variables and falls back when absent", async () => {
-		using tempDir = TempDir.createSync("@omp-task-prompt-");
+		using tempDir = TempDir.createSync("omp-task-prompt-");
 		await Bun.write(
 			tempDir.join("prompts", "tools", "task.md"),
 			'CUSTOM_TASK agent={{ defaultAgent }} batch={{ batchEnabled }} allowed={{ allowedAgentsText ?? "" }}',
@@ -106,21 +106,21 @@ describe("profile-scoped tool prompts", () => {
 	});
 
 	it("rejects an empty selected task.md instead of using the bundled prompt", async () => {
-		using tempDir = TempDir.createSync("@omp-task-prompt-empty-");
+		using tempDir = TempDir.createSync("omp-task-prompt-empty-");
 		await Bun.write(tempDir.join("prompts", "tools", "task.md"), " \n");
 
 		const task = await TaskTool.create(createSession(tempDir.path()));
 		expect(() => task.description).toThrow("task tool prompt must not be empty");
 	});
 	it("uses profile-scoped LSP prompt with bundled fallback", async () => {
-		using tempDir = TempDir.createSync("@omp-lsp-prompt-");
+		using tempDir = TempDir.createSync("omp-lsp-prompt-");
 		await Bun.write(tempDir.join("prompts", "tools", "lsp.md"), "CUSTOM_LSP");
 
 		expect(new LspTool(createSession(tempDir.path())).description).toBe("CUSTOM_LSP");
 		expect(new LspTool(createSession()).description).toContain("Symbol-aware code intelligence");
 	});
 	it("renders a profile-scoped eval.md using live Eval variables and falls back when absent", async () => {
-		using tempDir = TempDir.createSync("@omp-eval-prompt-");
+		using tempDir = TempDir.createSync("omp-eval-prompt-");
 		await Bun.write(tempDir.join("prompts", "tools", "eval.md"), "CUSTOM_EVAL {% if js %}js{% endif %}");
 
 		expect(new EvalTool(createSession(tempDir.path())).description).toBe("CUSTOM_EVAL js");
@@ -128,8 +128,8 @@ describe("profile-scoped tool prompts", () => {
 	});
 
 	it("isolates selected Web Search sources while freezing each tool's auth-dependent guidance", async () => {
-		using firstProfile = TempDir.createSync("@omp-web-search-prompt-");
-		using secondProfile = TempDir.createSync("@omp-web-search-profile-");
+		using firstProfile = TempDir.createSync("omp-web-search-prompt-");
+		using secondProfile = TempDir.createSync("omp-web-search-profile-");
 		await Bun.write(
 			firstProfile.join("prompts", "tools", "web-search.md"),
 			"CUSTOM_WEB_SEARCH {% if xSearch %}X{% else %}web{% endif %}",
@@ -155,8 +155,8 @@ describe("profile-scoped tool prompts", () => {
 		}
 	});
 	it("selects profile-scoped Eval agent docs for linked and inline topics without bypassing spawn restrictions", async () => {
-		using firstProfile = TempDir.createSync("@omp-eval-agent-prompt-");
-		using secondProfile = TempDir.createSync("@omp-eval-agent-other-");
+		using firstProfile = TempDir.createSync("omp-eval-agent-prompt-");
+		using secondProfile = TempDir.createSync("omp-eval-agent-other-");
 		const selectedPath = firstProfile.join("prompts", "tools", "eval-agents.md");
 		await Bun.write(selectedPath, "FIRST {{spawnDefaultAgent}} {% if js %}js{% else %}py{% endif %}");
 		await Bun.write(secondProfile.join("prompts", "tools", "eval-agents.md"), "SECOND {{spawnDefaultAgent}}");
@@ -206,8 +206,8 @@ describe("profile-scoped tool prompts", () => {
 	// survive profile changes and a selected file becoming invalid.
 	for (const source of additionalSources) {
 		it(`${source.name} isolates profile overrides and rejects an invalid selected source`, async () => {
-			using firstProfile = TempDir.createSync("@omp-extra-tool-prompt-");
-			using secondProfile = TempDir.createSync("@omp-extra-tool-other-");
+			using firstProfile = TempDir.createSync("omp-extra-tool-prompt-");
+			using secondProfile = TempDir.createSync("omp-extra-tool-other-");
 			const selectedPath = firstProfile.join("prompts", "tools", source.file);
 			await Bun.write(selectedPath, "FIRST_PROFILE");
 			await Bun.write(secondProfile.join("prompts", "tools", source.file), "SECOND_PROFILE");

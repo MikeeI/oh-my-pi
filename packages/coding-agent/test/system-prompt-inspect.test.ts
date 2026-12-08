@@ -453,7 +453,7 @@ describe("system-prompt command", () => {
 	});
 
 	test("writes complete provider JSON with profile-selected tool descriptions", async () => {
-		const tempDir = TempDir.createSync("@omp-system-prompt-inspect-");
+		const tempDir = TempDir.createSync("omp-system-prompt-inspect-");
 		const marker = "large-provider-prompt-marker";
 		const toolMarker = "profile-glob-override-marker";
 		const projectDir = path.join(tempDir.path(), "project");
@@ -496,7 +496,7 @@ describe("system-prompt command", () => {
 	});
 
 	test("--ui previews interactive TUI prompt inputs that headless Main inspection omits", async () => {
-		using tempDir = TempDir.createSync("@omp-system-prompt-ui-");
+		using tempDir = TempDir.createSync("omp-system-prompt-ui-");
 		const projectDir = path.join(tempDir.path(), "project");
 		const agentDir = path.join(tempDir.path(), "agent");
 		const templatePath = path.join(tempDir.path(), "SYSTEM.template.md");
@@ -547,7 +547,7 @@ describe("system-prompt command", () => {
 	});
 
 	test("captures hidden first-message injections without calling a provider", async () => {
-		const tempDir = TempDir.createSync("@omp-system-prompt-first-message-");
+		const tempDir = TempDir.createSync("omp-system-prompt-first-message-");
 		const projectDir = path.join(tempDir.path(), "project");
 		const agentDir = path.join(tempDir.path(), "agent");
 		const networkAttempts = path.join(tempDir.path(), "network-attempts.log");
@@ -630,7 +630,7 @@ describe("system-prompt command", () => {
 
 	for (const target of ["main", "child"] as const) {
 		test(`attributes the owned-dialect provider block for ${target} inspection`, async () => {
-			using tempDir = TempDir.createSync("@omp-system-prompt-dialect-");
+			using tempDir = TempDir.createSync("omp-system-prompt-dialect-");
 			const projectDir = path.join(tempDir.path(), "project");
 			const agentDir = path.join(tempDir.path(), "agent");
 			const marker = "owned-dialect-read-description-marker";

@@ -68,7 +68,7 @@ function makeToolSession(cwd: string, activeSessionFile: string, taskDepth = 0):
 
 describe("conversation_search", () => {
 	it("searches the last 10 days of visible user and assistant text without model-derived noise", async () => {
-		using tempDir = TempDir.createSync("@omp-conversation-search-");
+		using tempDir = TempDir.createSync("omp-conversation-search-");
 		const cwd = tempDir.path();
 		const sessionDir = tempDir.join("sessions");
 		const now = Date.now();
@@ -176,7 +176,7 @@ describe("conversation_search", () => {
 	});
 
 	it("searches confirmed file-command invocations instead of their hidden expansions", async () => {
-		using tempDir = TempDir.createSync("@omp-conversation-command-");
+		using tempDir = TempDir.createSync("omp-conversation-command-");
 		const cwd = tempDir.path();
 		const now = Date.now();
 		const activeFile = tempDir.join("sessions", "active.jsonl");
@@ -210,7 +210,7 @@ describe("conversation_search", () => {
 	});
 
 	it("excludes active continuation copies without hiding divergent messages or changing limit prefixes", async () => {
-		using tempDir = TempDir.createSync("@omp-conversation-continuation-");
+		using tempDir = TempDir.createSync("omp-conversation-continuation-");
 		const cwd = tempDir.path();
 		const activeFile = tempDir.join("sessions/active.jsonl");
 		const now = Date.now();
@@ -294,7 +294,7 @@ describe("conversation_search", () => {
 	});
 
 	it("preserves exact phrases and includes their match after length-changing Unicode lowercase", async () => {
-		using tempDir = TempDir.createSync("@omp-conversation-search-phrase-");
+		using tempDir = TempDir.createSync("omp-conversation-search-phrase-");
 		const cwd = tempDir.path();
 		const activeFile = tempDir.join("sessions/active.jsonl");
 		const now = Date.now();
@@ -337,7 +337,7 @@ describe("conversation_search", () => {
 	});
 
 	it("returns the same leading hits at smaller limits when message timestamps tie", async () => {
-		using tempDir = TempDir.createSync("@omp-conversation-search-ranking-");
+		using tempDir = TempDir.createSync("omp-conversation-search-ranking-");
 		const cwd = tempDir.path();
 		const activeFile = tempDir.join("sessions/active.jsonl");
 		const now = Date.now();
@@ -368,7 +368,7 @@ describe("conversation_search", () => {
 	});
 
 	it("reports excluded malformed journals on repeated discovery, but accepts a missing root", async () => {
-		using tempDir = TempDir.createSync("@omp-conversation-search-coverage-");
+		using tempDir = TempDir.createSync("omp-conversation-search-coverage-");
 		const activeFile = tempDir.join("sessions/active.jsonl");
 		await Bun.write(tempDir.join("sessions/broken.jsonl"), '{"type":"message"}\n');
 		const tool = new ConversationSearchTool(makeToolSession(tempDir.path(), activeFile));
@@ -391,7 +391,7 @@ describe("conversation_search", () => {
 	});
 
 	it("reports a failed enumerated bucket while retaining its yielded files and the remaining buckets", async () => {
-		using tempDir = TempDir.createSync("@omp-conversation-bucket-coverage-");
+		using tempDir = TempDir.createSync("omp-conversation-bucket-coverage-");
 		const partialBucket = tempDir.join("a-partial");
 		const now = Date.now();
 		await writeSession(
@@ -433,7 +433,7 @@ describe("conversation_search", () => {
 	});
 
 	it("does not inspect or count journals last modified before the lookback window", async () => {
-		using tempDir = TempDir.createSync("@omp-conversation-search-window-");
+		using tempDir = TempDir.createSync("omp-conversation-search-window-");
 		const staleFile = tempDir.join("sessions/stale-broken.jsonl");
 		await Bun.write(staleFile, '{"type":"message"}\n');
 		const staleSeconds = (Date.now() - 30 * 86_400_000) / 1000;
@@ -444,7 +444,7 @@ describe("conversation_search", () => {
 	});
 
 	it("reuses parsed transcripts only while the journal prefix is unchanged", async () => {
-		using tempDir = TempDir.createSync("@omp-conversation-search-cache-");
+		using tempDir = TempDir.createSync("omp-conversation-search-cache-");
 		const cwd = tempDir.path();
 		const file = tempDir.join("sessions/cached.jsonl");
 		const now = Date.now();
@@ -506,7 +506,7 @@ describe("conversation_search", () => {
 	});
 
 	it("rejects an empty query with an explicit empty-string reason instead of its length", async () => {
-		using tempDir = TempDir.createSync("@omp-conversation-search-empty-");
+		using tempDir = TempDir.createSync("omp-conversation-search-empty-");
 		const [tool] = await createTools(makeToolSession(tempDir.path(), tempDir.join("active.jsonl")), [
 			"conversation_search",
 		]);
@@ -521,7 +521,7 @@ describe("conversation_search", () => {
 	});
 
 	it("is available to Main but absent from child tool registries", async () => {
-		using tempDir = TempDir.createSync("@omp-conversation-search-gate-");
+		using tempDir = TempDir.createSync("omp-conversation-search-gate-");
 		const activeFile = tempDir.join("active.jsonl");
 		const main = await createTools(makeToolSession(tempDir.path(), activeFile), ["conversation_search"]);
 		const child = await createTools(makeToolSession(tempDir.path(), activeFile, 1), ["conversation_search"]);

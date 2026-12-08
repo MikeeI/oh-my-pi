@@ -29,7 +29,7 @@ describe("per-model system prompt template", () => {
 	const compile = (templates: Record<string, string>) => compileModelPatterns(templates, (file: string) => file);
 
 	it("selects the longest matching key regardless of config order", async () => {
-		using dir = TempDir.createSync("@omp-model-prompt-");
+		using dir = TempDir.createSync("omp-model-prompt-");
 		const routerPath = dir.join("router.md");
 		const qwenPath = dir.join("qwen.md");
 		await Bun.write(routerPath, "ROUTER TEMPLATE {{ model }}");
@@ -44,7 +44,7 @@ describe("per-model system prompt template", () => {
 	});
 
 	it("does not read the per-model template when an explicit template applies", async () => {
-		using dir = TempDir.createSync("@omp-model-prompt-");
+		using dir = TempDir.createSync("omp-model-prompt-");
 		// Success proves EISDIR was not swallowed or mistaken for a missing template.
 		const result = await render(dir.path(), {
 			systemPromptTemplate: "PROJECT TEMPLATE",
@@ -71,7 +71,7 @@ describe("per-model system prompt template", () => {
 			warning: "Ignoring invalid systemPromptTemplates template; using the bundled prompt",
 		},
 	])("warns when the selected template is $name", async ({ content, warning }) => {
-		using dir = TempDir.createSync("@omp-model-prompt-");
+		using dir = TempDir.createSync("omp-model-prompt-");
 		const templatePath = dir.join("templates", "claude.md");
 		if (content !== undefined) await Bun.write(templatePath, content);
 		const warn = spyOn(logger, "warn").mockImplementation(() => {});

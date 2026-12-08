@@ -31,7 +31,7 @@ function collectMemorySample(iteration: number): MemorySample {
 }
 
 async function main(): Promise<void> {
-	const tempDir = TempDir.createSync("@omp-runtime-heap-");
+	const tempDir = TempDir.createSync("omp-runtime-heap-");
 	const authStorage = new AuthStorage(new SqliteAuthCredentialStore(new Database(":memory:")));
 	const model = getBundledModel("anthropic", "claude-sonnet-4-5");
 	if (!model) throw new Error("Expected bundled Anthropic model for the heap scenario");
