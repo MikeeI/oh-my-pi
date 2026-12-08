@@ -26,6 +26,7 @@ import {
 	cfgTaskAgentModelOverrides,
 	cfgTaskDisabledAgents,
 	cfgTaskEnableLsp,
+	cfgTaskPendingJobs,
 	cfgTaskStructured,
 } from "../task/settings";
 import type { AgentSource } from "../task/task-details";
@@ -743,6 +744,8 @@ export async function inspectSubagentSystemPrompt(cwd: string, rawName: string):
 		cwd,
 		structured,
 		outputSchema,
+		// A preview stands for a fresh non-isolated spawn from Main, which has a parent to take its jobs.
+		pendingJobs: cfgTaskPendingJobs.get(settings),
 	});
 	const contextFiles = await discoverContextFiles(cwd);
 	const authStorage = await discoverAuthStorage();
