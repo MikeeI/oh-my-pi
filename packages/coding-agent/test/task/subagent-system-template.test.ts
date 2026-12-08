@@ -236,6 +236,21 @@ describe("subagent system prompt templates", () => {
 		});
 	});
 
+	// The fork transform owns the Child render inputs; an upstream input it does not forward vanishes silently.
+	test.serial("renders the pending-jobs handoff guidance the run applies", async () => {
+		await withTemplateEnvironment(async ({ projectDir }) => {
+			const transform = createSubagentSystemPromptTransform(await resolveSubagentSystemPrompt(projectDir), {
+				agent: "Rendered scout role",
+				structured: true,
+				pendingJobs: "handoff",
+			});
+
+			const result = transform({ systemPrompt: ["base-block"], dynamicParts: [], toolCommandCatalogNames: [] });
+
+			expect(result.systemPrompt[1]).toContain("pass to your parent with your result");
+		});
+	});
+
 	test.serial("names the selected wrapper when it references a legacy helper", async () => {
 		await withTemplateEnvironment(async ({ projectDir, projectTemplate }) => {
 			await fs.mkdir(path.dirname(projectTemplate), { recursive: true });

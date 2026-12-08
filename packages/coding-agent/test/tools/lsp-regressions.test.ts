@@ -2249,7 +2249,7 @@ describe("lsp regressions", () => {
 	});
 
 	it("searches workspace symbols by `symbol` when `query` is omitted", async () => {
-		const tempDir = TempDir.createSync("@omp-lsp-workspace-symbol-fallback-");
+		const tempDir = TempDir.createSync("omp-lsp-workspace-symbol-fallback-");
 		const definitionPath = path.join(tempDir.path(), "target.py");
 		const receivedQueries: string[] = [];
 		try {
