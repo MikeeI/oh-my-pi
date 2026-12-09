@@ -163,6 +163,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: `system-prompt inspect --subagent scout --json` renders the deployed wrapper's working-directory block.
 - Coverage: upstream v19.4.4 lets an executor monitor own a Child's continuations (`AgentSession#ownContinuations`), so a restored yield reaches its parent once (#21739).
 - Required action: build Child session fakes in template proofs on upstream `test/helpers/session-defaults.ts#createSessionDefaults`.
+- Coverage: upstream v19.4.10 adds local-job guidance (`&`, `wait`, no `pgrep` polling) to the bundled wrapper and scopes `block` to unnamed jobs.
+- Required action: carry that guidance in the Settings wrapper; the transform needs no new render input.
 
 ### `MOMP-PROMPT-OVERRIDES` — Process-scoped Main overrides
 
@@ -187,6 +189,9 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Required action: retain both MOMP process-only overrides at the current CLI and prompt-resolution seams.
 - Proof: `test/cli-agents-file.test.ts`.
 - Proof: `test/system-prompt-templates.test.ts`.
+- Coverage: upstream v19.4.10 adds `render-system --system-prompt-template`, which renders a fresh session's prompt through `buildSessionOptions`.
+- Required action: expose it as `render-system --system-template` and pass it as `systemTemplate`, so the canonical flag reaches the fork resolver.
+- Proof: candidate `render-system --system-template <file>` renders the selected template.
 
 ### `MOMP-TOOL-PROMPT-OVERRIDES` — Profile-scoped tool guidance
 
@@ -237,6 +242,9 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: profile-owned recovery messages and retained-work preservation in `test/task/isolation-release.test.ts`.
 - Proof: unchanged native and compact fallback behavior in `test/edit-prompt-variant.test.ts`.
 - Proof: release-only runtime description and topic rendering through `scripts/inspect-tool-prompt-overrides.ts`.
+- Coverage: upstream v19.4.10 removes `async.enabled` and `*.autoBackground.*`; Bash, Task, and Eval no longer render `asyncEnabled` or `autoBackgroundEnabled`.
+- Coverage: Bash renders `strictJobScope`, `timedPromotion`, and `canManageServices`; Eval renders `timedPromotion`.
+- Required action: pass only the current upstream inputs; Settings overrides gate job guidance on them.
 
 ### `MOMP-AGENT-PROMPT-OVERRIDES` — Profile-scoped agent templates
 
@@ -832,6 +840,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Source: https://github.com/can1357/oh-my-pi/blob/e0fc1cf4ea354b445a359b37fa5eb58deaa85598/packages/coding-agent/src/session/session-maintenance.ts#L2361-L2373
 - Upstream: https://github.com/can1357/oh-my-pi/pull/20201 (ISSUE-034) carries this closure; the abort still reproduces on `upstream/main@88295533e6`.
 - Coverage: upstream v19.4.6 advances to the next method after a native failure whose transport already retried (#21885); a failed adopted snapshot takes that branch.
+- Coverage: upstream v19.4.10 adds `smolscan`, which, like `snapcompact`, never consumes an armed speculation; the takeover keeps that exclusion.
 - Required action: retain this upstreamable delta until upstream safely adopts running remote speculation.
 - Proof: grace-cap adoption and post-snapshot replay in `test/compaction-speculation.test.ts`.
 - Proof: cancellation, late completion, remaining deadline, failure fallback, and reset-during-wait in that test file.
@@ -1019,6 +1028,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: inline-invocation branding with prose left unchanged in `test/ui/welcome/tips-branding.test.ts` and the actual installed startup surface.
 - Proof: actual candidate CLI help, usage errors, and resume recovery hints.
 - Proof: source and packed missing-VHS diagnostics name `omp` and `momp`, respectively.
+- Coverage: upstream v19.4.10 adds `render-system` and `spot`, and extends `mv` and `debug` examples.
+- Required action: brand their copyable examples and usage errors with `APP_DISPLAY_NAME`.
 - Proof: publish and smoke gates owned by `project-momp-upgrader`.
 
 ### `MOMP-LSP` — LSP extensions at upstream owners
@@ -1082,6 +1093,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v19.2.1 replaces the component Markdown renderer with Tern's `packages/tui/src/text/markdown/` renderer; MOMP re-implemented span scopes in its inline renderer.
 - Coverage: upstream v19.4.9 `printMode` sets `interactiveChrome` and drops LaTeX/color and personality guidance from print runs.
 - Required action: keep `textColors` gated on MOMP UI prompt guidance; `printMode` composes with it rather than replacing it.
+- Coverage: upstream v19.4.10 threads pre-painted SGR state (`SgrState`) through `renderInline`; span scopes compose with it.
 - Verification gap: native (TSP) hosts render Markdown themselves and do not yet draw span colors.
 - Required action: retain the minimal setting, renderer, and conditional-template closure at existing owners.
 - Proof: span scope, restoration, line-break trimming, and disabled rendering in `packages/tui/test/markdown/text-colors.test.ts`.

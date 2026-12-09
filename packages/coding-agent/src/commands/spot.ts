@@ -3,6 +3,7 @@
  */
 
 import { Args, Command, Flags } from "@oh-my-pi/pi-utils/cli";
+import { APP_DISPLAY_NAME } from "../app-version";
 import { spotHelp as commandHelp } from "../cli/command-help";
 import { runSpotCommand } from "../cli/spot-cli";
 
@@ -26,10 +27,10 @@ export default class Spot extends Command {
 	};
 
 	static examples = [
-		"omp spot src/cli/find-cli.ts",
-		`omp spot src/spotlight/client.ts --query "Checking pauses: how is a refused account reported?"`,
-		"omp render-system | omp spot",
-		`omp spot --name notes.md <<< "$(pbpaste)"`,
+		`${APP_DISPLAY_NAME} spot src/cli/find-cli.ts`,
+		`${APP_DISPLAY_NAME} spot src/spotlight/client.ts --query "Checking pauses: how is a refused account reported?"`,
+		`${APP_DISPLAY_NAME} render-system | ${APP_DISPLAY_NAME} spot`,
+		`${APP_DISPLAY_NAME} spot --name notes.md <<< "$(pbpaste)"`,
 	];
 
 	async run(): Promise<void> {

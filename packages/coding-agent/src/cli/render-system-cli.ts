@@ -23,8 +23,8 @@ export interface RenderSystemCommandArgs {
 	print: boolean;
 	/** Model selector the session starts on, as `--model` takes it; unset keeps the launch default. */
 	model?: string;
-	/** Template file rendered in place of the bundled prompt, as `--system-prompt-template` takes it. */
-	systemPromptTemplate?: string;
+	/** Template file rendered in place of the bundled prompt, as `--system-template` takes it. */
+	systemTemplate?: string;
 	/** Leave out project context: context files (AGENTS.md, CLAUDE.md, …) and the nested-directory rules list. */
 	noProject: boolean;
 	/** Leave out the skills listing, as `--no-skills` does. */
@@ -46,7 +46,7 @@ export async function runRenderSystemCommand(cmd: RenderSystemCommandArgs): Prom
 	const launch = parseArgs([]);
 	launch.print = cmd.print;
 	launch.model = cmd.model;
-	launch.systemPromptTemplate = cmd.systemPromptTemplate;
+	launch.systemTemplate = cmd.systemTemplate;
 	launch.noContextFiles = cmd.noProject;
 	launch.noSkills = cmd.noSkills;
 	launch.noRules = cmd.noRules;

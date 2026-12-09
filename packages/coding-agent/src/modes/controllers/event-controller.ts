@@ -47,7 +47,7 @@ import {
 	toolRenderName,
 } from "../../session/transcript/tool-execution";
 import type { WorkingSpec } from "../../ui/dock";
-import { textContent } from "../../session/transcript/transcript-entry";
+import { userDisplayText } from "../../session/transcript/transcript-entry";
 import {
 	assistantHasVisibleContent,
 	assistantShowsError,

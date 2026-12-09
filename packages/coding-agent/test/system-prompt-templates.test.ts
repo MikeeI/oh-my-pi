@@ -319,7 +319,7 @@ describe("Jinja system prompt templates", () => {
 				authStorage,
 				modelRegistry,
 				model: getBundledModel("openai", "gpt-4o-mini"),
-				settings: Settings.isolated({ "async.enabled": false }),
+				settings: Settings.isolated(),
 				disableExtensionDiscovery: true,
 				skills: [],
 				rules: [],
@@ -359,7 +359,7 @@ describe("Jinja system prompt templates", () => {
 				const { session: headless } = await createAgentSession({
 					...options,
 					hasUI: false,
-					settings: Settings.isolated({ "async.enabled": false, "tui.textColors": true }),
+					settings: Settings.isolated({ "tui.textColors": true }),
 					sessionManager: SessionManager.inMemory(dir),
 				});
 				try {
@@ -395,7 +395,7 @@ describe("Jinja system prompt templates", () => {
 					modelRegistry,
 					model: getBundledModel("openai", "gpt-4o-mini"),
 					sessionManager: SessionManager.inMemory(dir),
-					settings: Settings.isolated({ "async.enabled": false }),
+					settings: Settings.isolated(),
 					disableExtensionDiscovery: true,
 					skills: [],
 					rules: [],
