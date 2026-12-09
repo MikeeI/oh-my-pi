@@ -109,14 +109,16 @@ describe("--no-context-files", () => {
 			throw new Error("child prompt captured");
 		});
 		try {
+			const manager = session.asyncJobManager;
+			// Settled jobs stay listed after acknowledgment, so a repeat probe must pick its own job.
+			const earlier = new Set(manager?.getAllJobs().map(row => row.id));
 			await session.getToolByName("task")?.execute("no-context-files-child", {
 				agent: "task",
 				name: "ContextProbe",
 				task: "Report.",
 				solutionSpace: "one fix: probe only",
 			});
-			const manager = session.asyncJobManager;
-			const job = manager?.getAllJobs().find(row => row.type === "task");
+			const job = manager?.getAllJobs().find(row => row.type === "task" && !earlier.has(row.id));
 			if (!manager || !job) throw new Error("ContextProbe was not scheduled");
 			// Capturing the prompt deliberately fails the job; no parent turn should handle that failure.
 			manager.acknowledgeDeliveries([job.id]);
