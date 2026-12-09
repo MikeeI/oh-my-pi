@@ -1,4 +1,5 @@
 import { Args, CliUsageError, Command, Flags } from "@oh-my-pi/pi-utils/cli";
+import { APP_DISPLAY_NAME } from "../app-version";
 import { mvHelp } from "../cli/command-help";
 import { moveProject } from "../session/project-move";
 
@@ -17,13 +18,16 @@ export default class Move extends Command {
 		}),
 	};
 
-	static examples = ["omp mv ~/src/old-name ~/src/new-name", "omp mv --virtual ~/src/old-name ~/src/new-name"];
+	static examples = [
+		`${APP_DISPLAY_NAME} mv ~/src/old-name ~/src/new-name`,
+		`${APP_DISPLAY_NAME} mv --virtual ~/src/old-name ~/src/new-name`,
+	];
 
 	async run(): Promise<void> {
 		const { args, flags } = await this.parse(Move);
 		const { source, destination } = args;
 		if (source === undefined || destination === undefined) {
-			throw new CliUsageError("Usage: omp mv <source> <destination>");
+			throw new CliUsageError(`Usage: ${APP_DISPLAY_NAME} mv <source> <destination>`);
 		}
 		const moved = await moveProject(source, destination, { virtual: flags.virtual ?? false });
 		process.stdout.write(`${moved}\n`);
