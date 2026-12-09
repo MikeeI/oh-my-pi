@@ -3,6 +3,7 @@
  */
 
 import { Args, Command, Flags } from "@oh-my-pi/pi-utils/cli";
+import { APP_DISPLAY_NAME } from "../app-version";
 import { debugHelp as commandHelp } from "../cli/command-help";
 import { runDebugCommand } from "../cli/debug-cli";
 import { DEBUG_ACTIONS, type DebugAction } from "../debug/debug-request";
@@ -29,10 +30,10 @@ export default class Debug extends Command {
 	};
 
 	static examples = [
-		"omp debug profile 12345",
-		"omp debug profile 12345 --seconds 3",
-		"omp debug report 12345",
-		"omp debug memory 12345 --json",
+		`${APP_DISPLAY_NAME} debug profile 12345`,
+		`${APP_DISPLAY_NAME} debug profile 12345 --seconds 3`,
+		`${APP_DISPLAY_NAME} debug report 12345`,
+		`${APP_DISPLAY_NAME} debug memory 12345 --json`,
 	];
 
 	async run(): Promise<void> {
