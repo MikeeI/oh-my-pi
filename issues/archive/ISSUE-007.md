@@ -1,6 +1,6 @@
 # ISSUE-007 — Hub capability: disabled process supervision remains fully advertised
 
-State: Implementing
+State: Archived
 Authorized-Work: Pull-Request-Implementation
 Publication-Target: New-pull-request
 External-Reference: Not published.
@@ -8,7 +8,7 @@ Contribution-Priority: High
 Root-Cause-Confidence: High
 Finding-Category: Correctness
 Created: 2026-08-14
-Updated: 2026-08-21
+Updated: 2026-12-10
 Source: `upstream/main@76a294cb1905c1b900eea9f0c83f86b36a03a45c`
 
 ## Root-Cause
@@ -100,9 +100,9 @@ Checks:
 
 ## Next-Action
 
-Summary: Approve reviewed Hub PR
-Action: Add the contributor-authored review sentence, then approve the exact current target and draft.
-Done-When: The required sentence exists and the user explicitly approves the exact target and draft.
+Summary: —
+Action: None.
+Done-When: None.
 
 ## Bug reproduction
 
@@ -164,3 +164,12 @@ My intent is to help without wasting maintainer time or energy or discouraging t
 
 Thank you for your work.
 ```
+
+## Archive
+
+Archive-Reason: Fixed-Elsewhere
+Detail: None.
+Evidence: Upstream `f89a6db15e` (first in `v18.3.0`) deletes the `hub` tool and `prompts/tools/hub.md` in favor of `wait`, `proc://`, and `agent://`, so the unpublished branch `fix/hub-disabled-process-metadata@d8983d1b82` targets removed owners.
+Evidence: On `v19.4.10`, `src/o2ctl/services.ts#canLaunchNamed` gates the Bash service schema (`name`, `ready`) and `hasLaunch` guidance on `launch.enabled`; `proc://` services and `wait` service refresh check `cfgLaunchEnabled`.
+Evidence: [O] Installed `momp` 19.4.10 with bundled prompts, `render-system --tool bash --tool wait`: `launch.enabled=false` omits the service guidance and the `name`/`ready` fields, which `launch.enabled=true` renders.
+Checked: 2026-12-10
