@@ -614,9 +614,8 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 				// path (`/tmp/fo` at prompt start); fall
 				// through to file-path completion.
 			} else {
-				// Give matched commands first chance to complete arguments, then
-				// fall through to prompt-composer file completion when they have
-				// no argument provider or it has no matches.
+				// Give matched commands first chance to complete arguments. Without a match, fall through to
+				// prompt-composer file completion unless the command declares exclusive argument completion.
 				const commandName = commandText.slice(1, spaceIndex); // Command without "/"
 				const argumentText = commandText.slice(spaceIndex + 1); // Text after space
 				const command = this.#commands.find(cmd => commandMatchesNameOrAlias(cmd, commandName));
