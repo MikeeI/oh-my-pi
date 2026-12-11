@@ -40,9 +40,9 @@ export default class Say extends Command {
 	};
 
 	static examples = [
-		`${APP_DISPLAY_NAME} say "hello world"`,
-		`${APP_DISPLAY_NAME} say --file notes.md --voice edwin --speed 1.2`,
-		`${APP_DISPLAY_NAME} say "hello world" --out /tmp/hello.wav`,
+		'omp say "hello world"',
+		"omp say --file notes.md --voice edwin --speed 1.2",
+		'omp say "hello world" --out /tmp/hello.wav',
 	];
 
 	async run(): Promise<void> {

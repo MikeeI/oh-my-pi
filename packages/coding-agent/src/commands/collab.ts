@@ -4,7 +4,6 @@
 import { Args, CliUsageError, Command, Flags } from "@oh-my-pi/pi-utils/cli";
 import { runCollabLinkCommand, runCollabListCommand } from "../cli/collab-cli";
 import { collabHelp as commandHelp } from "../cli/command-help";
-import { APP_DISPLAY_NAME } from "../app-version";
 import { CollabLinkError } from "../collab/registry";
 
 export default class Collab extends Command {
@@ -28,10 +27,10 @@ export default class Collab extends Command {
 	};
 
 	static examples = [
-		`${APP_DISPLAY_NAME} collab list`,
-		`${APP_DISPLAY_NAME} collab list --json`,
-		`${APP_DISPLAY_NAME} collab link <instanceId|pid>`,
-		`${APP_DISPLAY_NAME} collab link <pid> --view`,
+		"omp collab list",
+		"omp collab list --json",
+		"omp collab link <instanceId|pid>",
+		"omp collab link <pid> --view",
 	];
 
 	async run(): Promise<void> {
