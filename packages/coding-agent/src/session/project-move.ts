@@ -20,6 +20,7 @@ import {
 } from "@oh-my-pi/pi-utils";
 import { getDbBusyTimeoutMs } from "@oh-my-pi/pi-utils/env";
 import { CliUsageError } from "@oh-my-pi/pi-utils/cli";
+import { APP_DISPLAY_NAME } from "../app-version";
 import { mapWithConcurrencyLimit } from "../task/parallel";
 import { CHANGE_BLOBS_DIR, CHANGE_JOURNAL_FILE, LOCAL_ROOT_DIR } from "./artifacts-dir-entries";
 import { readSessionHeaderPrefix, type SessionHeaderPrefix } from "./session-header-id";
@@ -795,7 +796,7 @@ export async function moveProject(
 		}
 		if (hasFsCode(err, "EXDEV"))
 			throw new CliUsageError(
-				"Source and destination are on different mounts; move the directory yourself, then run `omp mv --virtual`",
+				`Source and destination are on different mounts; move the directory yourself, then run \`${APP_DISPLAY_NAME} mv --virtual\``,
 			);
 		throw err;
 	} finally {
