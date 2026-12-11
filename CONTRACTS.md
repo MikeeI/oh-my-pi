@@ -33,8 +33,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v19.4.7 expands `@path` imports in discovered `SYSTEM.md` and in `APPEND_SYSTEM.md` or `--append-system-prompt` files (#17294).
   An explicit `--system-prompt` file and literal prompt text stay verbatim.
 - Required action: apply that expansion in `src/main.ts#buildDiscoveredSystemPromptOptions` through `resolvePromptInput`'s `expandAtImports`.
-- Coverage: upstream v19.4.7 prunes wire tool descriptions only while the sent prompt carries the inlined tool inventory (#21939).
-- Required action: apply that gate to the transformed and custom prompt paths of `src/sdk.ts`'s `rebuildSystemPrompt`.
+- Coverage: upstream v19.5.1 replaces the inlined inventory string with `toolCatalog` and prunes wire tool descriptions only under `inlineToolDescriptors` while the sent prompt carries `toolCatalog.text` (#21939).
+- Required action: apply that gate to the transformed and custom prompt paths of `src/sdk.ts`'s `rebuildSystemPrompt` and return the carried catalog, or none, as their `toolCatalog`.
 - Contract: precedence is explicit raw prompt, project raw, project template, user raw, user template, built-in base.
 - Contract: an explicitly empty raw prompt remains selected and suppresses discovered templates.
 - Contract: raw and template siblings select raw and surface the suppression warning.
