@@ -1012,6 +1012,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v18.12.5 owns custom-registry manifest fallback for empty Artifactory `dist-tags`.
 - Coverage: upstream v18.14.0 owns lazy SDK/provider loading, native notices, and `gen:export-viewer`.
 - Coverage: upstream v18.20.1 moves `managedInstallName` to `src/cli/managed-install.ts`; `update-cli` keeps the MOMP refusal.
+- Coverage: upstream v19.4.11 installs only builds whose signed manifest verifies and logs refused update checks; the MOMP refusal returns before any manifest fetch.
+- Required action: keep `isUpstreamVersionNewer` in `src/main.ts`'s update check beside upstream's failure log.
 - Required action: preserve those owners while retaining package identity and patched dependencies in the bundle.
 - Contract: automatic updates and their setup offer also refuse MOMP through the shared upstream update owner.
 - Owner: `MOMP_VERSION` owns the source release version.
