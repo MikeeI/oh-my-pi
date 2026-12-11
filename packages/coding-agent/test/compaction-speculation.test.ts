@@ -536,18 +536,20 @@ describe("async speculative compaction", () => {
 					return deadline.signal;
 				});
 			}
-			let invocation = 0;
 			let requestSignal: AbortSignal | undefined;
+			// The runtime key makes every bundled OpenAI model a candidate, and a native failure moves the remote
+			// attempt to the next same-provider candidate; each of them must meet the same failure or deadline.
 			const compactSpy = vi
 				.spyOn(compactionModule, "compact")
 				.mockImplementation(async (preparation, _model, _key, _instructions, signal) => {
-					if (++invocation === 1) {
+					if (!requestSignal) {
 						requestSignal = signal;
 						started.resolve();
-						await release.promise;
 					}
+					const remoteAttempt = signal === requestSignal;
+					if (remoteAttempt) await release.promise;
 					return {
-						summary: invocation === 1 ? "late remote summary" : "fallback summary",
+						summary: remoteAttempt ? "late remote summary" : "fallback summary",
 						firstKeptEntryId: preparation.firstKeptEntryId,
 						tokensBefore: preparation.tokensBefore,
 						details: {},
@@ -576,7 +578,7 @@ describe("async speculative compaction", () => {
 			expect(sessionManager.getEntries().filter(entry => entry.type === "compaction")).toMatchObject([
 				{ method: "soft", summary: "fallback summary" },
 			]);
-			expect(compactSpy).toHaveBeenCalledTimes(2);
+			expect(compactSpy.mock.calls.filter(call => call[4] !== requestSignal)).toHaveLength(1);
 			expect(maintenance.isCompacting).toBe(false);
 			expect(maintenance.speculationState).toBe("idle");
 		},
