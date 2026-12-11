@@ -304,7 +304,7 @@ export function renderRootHelp(config: CliConfig<CommandMetadata>): void {
 	// The default command is the one marked hidden (it's the implicit entry point).
 	const defaultCmd = [...commands.values()].find(command => command.hidden);
 	if (defaultCmd) {
-		renderCommandBody(lines, defaultCmd);
+		renderCommandBody(lines, defaultCmd, bin);
 	}
 
 	// List visible subcommands
@@ -349,11 +349,21 @@ export function renderCommandHelp(bin: string, id: string, Cmd: CommandCtor): vo
 	if (Cmd.description) lines.push(`${Cmd.description}\n`);
 	lines.push("USAGE");
 	lines.push(`  ${commandUsageLine(bin, id, Cmd)}\n`);
-	renderCommandBody(lines, Cmd);
+	renderCommandBody(lines, Cmd, bin);
 	process.stdout.write(lines.join("\n"));
 }
 
-function renderCommandBody(lines: string[], command: CommandMetadata): void {
+/**
+ * Command examples are authored with the canonical `omp` invocation. A CLI installed under another
+ * binary name (the side-by-side `momp` fork) renders them for the binary actually invoked, so every
+ * command keeps upstream example text. Only `omp` tokens in command position before a `#` comment
+ * change (`omp ttsr`, `| omp`, `ssh host omp`); `.omp/` paths, `omp://` URLs, `omp-stats`, `omp.fish`,
+ * and comment prose such as "the omp extension" stay intact. The literal mirrors `APP_NAME` in `dirs.ts`,
+ * which is not imported because it would pull the native path addon into this bootstrap-only import graph.
+ */
+const AUTHORED_EXAMPLE_INVOCATION = /(?<![\w./-])omp(?=\s|$)/g;
+
+function renderCommandBody(lines: string[], command: CommandMetadata, bin: string): void {
 	const argDefs = command.args ?? {};
 	const flagDefs = command.flags ?? {};
 
@@ -394,7 +404,10 @@ function renderCommandBody(lines: string[], command: CommandMetadata): void {
 		lines.push("EXAMPLES");
 		for (const ex of command.examples) {
 			for (const line of ex.split("\n")) {
-				lines.push(`  ${line}`);
+				const commentStart = line.search(/(^|\s)#/);
+				const invocation = commentStart < 0 ? line : line.slice(0, commentStart);
+				const comment = commentStart < 0 ? "" : line.slice(commentStart);
+				lines.push(`  ${invocation.replace(AUTHORED_EXAMPLE_INVOCATION, bin)}${comment}`);
 			}
 		}
 		lines.push("");
