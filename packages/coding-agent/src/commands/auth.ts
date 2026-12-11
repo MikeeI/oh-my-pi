@@ -232,11 +232,11 @@ export default class Auth extends Command {
 	};
 
 	static examples = [
-		`# Write every stored credential to a file (keep it secret)\n  ${APP_DISPLAY_NAME} auth export > credentials.json`,
-		`# Merge them into this machine's credential store\n  ${APP_DISPLAY_NAME} auth import credentials.json`,
-		`# Copy credentials to another machine over SSH\n  ${APP_DISPLAY_NAME} auth export | ssh host ${APP_DISPLAY_NAME} auth import -`,
-		`# Print the master key that encrypts this machine's agent.db (keep it secret)\n  ${APP_DISPLAY_NAME} auth key`,
-		`# Give another machine the same master key, re-encrypting its stored credentials\n  ${APP_DISPLAY_NAME} auth key | ssh host ${APP_DISPLAY_NAME} auth key -`,
+		"# Write every stored credential to a file (keep it secret)\n  omp auth export > credentials.json",
+		"# Merge them into this machine's credential store\n  omp auth import credentials.json",
+		"# Copy credentials to another machine over SSH\n  omp auth export | ssh host omp auth import -",
+		"# Print the master key that encrypts this machine's agent.db (keep it secret)\n  omp auth key",
+		"# Give another machine the same master key, re-encrypting its stored credentials\n  omp auth key | ssh host omp auth key -",
 	];
 
 	async run(): Promise<void> {

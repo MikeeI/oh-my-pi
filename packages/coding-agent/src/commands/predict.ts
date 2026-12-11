@@ -6,7 +6,7 @@ import { runPredictCompare } from "../cli/predict-cli";
 export default class Predict extends Command {
 	static description = commandHelp.description;
 
-	static examples = [`${APP_DISPLAY_NAME} predict`];
+	static examples = ["omp predict"];
 
 	async run(): Promise<void> {
 		await this.parse(Predict);

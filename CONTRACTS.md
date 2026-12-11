@@ -120,7 +120,6 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Required action: preserve both lifecycles independently of selected template snapshots.
 - Reason: current upstream has no Child base-template and wrapper-template composition capability.
 - Reason: upstream v18.4.10 warm revivers retain plain spawn inputs rather than the executor's live run graph.
-- Coverage: upstream v18.6.3 persists Child prompt blocks and refreshes them when the effective base or workpool changes.
 - Owner: upstream `src/session/agent-session.ts#recordModelCallSystemPrompt` owns persisted prompt refresh.
 - Coverage: upstream v18.9.1 gives each Root its own async-job manager and explicitly lends it to Children.
 - Required action: preserve that handoff through Task, Eval, Vibe, and fresh or revived executor specs separately from prompt snapshots.
@@ -213,7 +212,6 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v19.1.0 replaces `xd://` devices with bash tool commands and serves Eval doc topics to sessions without Eval from `src/internal-urls/help-protocol.ts`.
 - Required action: pass the session's `agentDir` from both the Eval tool and the `help://eval/<topic>` fallback.
 - Coverage: upstream v19.1.1 renders Read with `HAS_LINE_NUMBERS` and Eval with `timeoutDefault`/`timeoutRaisable`; the profile override source receives the same inputs.
-- Coverage: upstream v18.19.0 moves Eval deadline bounds into the `timeout` schema and drops them from description render inputs.
 - Coverage: upstream v18.22.1 adds `firstCallPreludes` to the Eval description inputs.
 - Required action: render the selected Eval source with `firstCallPreludes`.
 - Required action: keep accepted session tool names and other description inputs flowing through the selected profile description.
@@ -227,7 +225,6 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v18.18.9 freezes the per-call model advertisement into the session's prompt surface through `advertisedPerCallModel` (#18732).
 - Required action: render the selected Task and Eval descriptions from that frozen advertisement, falling back to live resolution only when the session omits it.
 - Owner: `src/tools/security-scan.ts#SecurityScanTool` and `src/tools/memory-reflect.ts#MemoryReflectTool` own their additional description sources.
-- Coverage: upstream v19.1.0 deletes the restricted Write description and its `deviceOnlyWrite` session state, so no `write-device-only` override remains.
 - Owner: `src/edit/index.ts#resolveEditToolDescription` selects profile sources for Replace and Sloppy.
 - Owner: `src/task/isolation-runner.ts#renderIsolationError` loads and renders profile-owned recovery messages.
 - Owner: `src/task/structured-subagent.ts#runStructuredSubagent` passes Task and Eval's owning profile to isolation.
@@ -394,7 +391,6 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Required action: retain MOMP-specific policy and effort guidance in the active Settings templates.
 - Coverage: upstream v18.17.0 preserves user-tagged effort and rejects conflicting per-call model overrides.
 - Required action: retain that policy and pass `effort` through profile-owned model-mention descriptions.
-- Coverage: upstream v18.10.2 defaults `task.structured` off; Eval agent and workpool remain structured.
 - Coverage: upstream v18.10.3 owns named-agent soft request budgets; retain its exact-name precedence and reset semantics.
 - Coverage: upstream v18.12.2 counts Cursor's server-side tool results toward soft request budgets.
 - Owner: upstream `src/task/executor.ts#createSubagentRunMonitor` owns that accounting.
@@ -465,7 +461,6 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: the project-settings `read.md` override owns model-visible parallel scheduling guidance.
 - Owner: upstream `packages/agent/src/agent-loop.ts#executeToolCalls` owns sibling-tool concurrency.
 - Coverage: upstream concurrently executes compatible sibling tool calls already issued by the model.
-- Coverage: upstream v18.18.9 holds a read behind earlier sibling calls that may write, so parallel reads stay correct after a mutating `bash`.
 - Coverage: upstream v19.4.2 runs every independent sibling call in parallel and holds only calls that depend on earlier work.
 - Required action: retain profile scheduling guidance and reuse upstream concurrency without a parallel Read scheduler.
 - Proof: bundled prompt equality against current `upstream/main`.
@@ -634,8 +629,6 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `src/modes/interactive-mode.ts#rebuildSlashCommandAutocomplete` clears icons before provider construction.
 - Reason: current upstream owns title generation, slash-command metadata, and autocomplete.
 - Coverage: upstream already generates blank rename titles from conversation context through session-owned inference.
-- Coverage: upstream v18.8.7 moves rename composition into `AgentSession.renameTitle`; routers only invoke that owner.
-- Reason: MOMP retains transcript guidance, replaceable `AUTO:` titles, command-owned completion, and icon suppression.
 - Required action: retain only rename, argument-completion, and icon-policy deltas at current upstream command seams.
 - Required action: keep one session-owned rename generation path without an unused alternate transcript-inference closure.
 - Proof: `test/title-generator.test.ts`.
@@ -656,7 +649,6 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: upstream `src/modes/interactive/messages.tsx#promptFace` builds the row's RichText from the typed invocation and marks command rows.
 - Owner: `src/ui/transcript/messages/user-message.tsx#withCommandChip` marks the leading `/name` natively and for the terminal.
 - Owner: upstream `src/ui/styles/messages/user.ts#paintRichTextChips` fills chips that carry `src/atoms/format.ts#RichTextTermChip.fill`.
-- Coverage: upstream v19.4.3 replaces `chips.ts` with structured RichText atoms (`src/atoms/`) and deletes it.
 - Implementation constraint: a matching optimistic row is replaced by the canonical message so the command chip appears.
 - Owner: `src/modes/controllers/event-controller.ts` owns that replacement in the user `message_start` handler.
 - Contract: the model receives the expanded body unchanged; `UserMessage.commandInvocation` never reaches a provider request.
@@ -669,7 +661,6 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `src/session/transcript/transcript-entry.ts#userDisplayText` selects displayed and restored text.
 - Owner: `src/modes/rpc/wire/content.ts` declares the field for generated RPC clients.
 - Reason: upstream renders the expanded command body as an ordinary user message.
-- Coverage: upstream v19.2.1 replaces the user-message component with Tern's chip-based user card; the violet rail, three-space separator, and literal-argument rendering of the old component have no owner there and were dropped.
 - Required action: retain the field, its render consumers, and regenerated RPC clients until upstream records file-command provenance.
 - Coverage: upstream v19.1.1 `src/session/messages.ts#operatorTitleText` also titles writable-collab prompts; the typed invocation still precedes the expanded body for user messages.
 - Proof: the typed file-command case in `test/agent-session-queued-steer-delivery.test.ts`.
@@ -942,7 +933,6 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `packages/coding-agent/src/cli/stats-summary.ts` owns ranges, loading, ranking, sanitization, and rendering.
 - Owner: `packages/coding-agent/src/cli/stats-cli.ts` owns MOMP command integration.
 - Owner: upstream `packages/stats/src/rollup.ts#getUsageAttribution` owns per-agent and side-channel usage aggregation.
-- Coverage: upstream v19.0.0 replaces `getStatsByAgentType` with `getUsageAttribution` and its shared `UsageAttributionTotals`.
 - Owner: `packages/stats/src/aggregator.ts#getSummaryStats` loads the complete 24h summary with one shared cutoff.
 - Owner: `packages/stats/src/aggregator.ts#getOverallStatsForRange` loads totals without dashboard or detail aggregates.
 - Implementation constraint: 7d and 30d load only totals to avoid unused detail and chart queries.
@@ -998,11 +988,11 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `src/commands/update.ts` and `src/cli/command-help.ts#updateHelp` render identity-specific update help.
 - Owner: `src/commands/session.ts` and `src/cli/command-help.ts#sessionHelp` use active identity for session transfer and lease-probe help and usage.
 - Owner: `src/cli/gallery-screenshot.ts#captureGalleryScreenshots` uses active identity in missing-VHS recovery commands.
-- Owner: upstream v19.0.0 daemon consumers `src/daemon/client.ts`, `src/disasm/client.ts`, `src/tools/browser/shared-daemon.ts`, `src/cli/ps-cli.ts`, and `src/commands/ps.ts` render recovery hints and `ps` examples with active identity.
+- Owner: upstream v19.0.0 daemon consumers `src/daemon/client.ts`, `src/disasm/client.ts`, `src/tools/browser/shared-daemon.ts`, and `src/cli/ps-cli.ts` render recovery hints with active identity.
 - Owner: `src/session/project-move.ts#moveProject` brands the cross-mount `mv --virtual` recovery hint that upstream v19.5.0 added.
 - Coverage: upstream v19.0.0 replaces per-project brokers with one per-user daemon under `run/daemon`, which MOMP and upstream share.
 - Coverage: upstream v19.1.0 also hosts MCP servers in that shared daemon; the newest-install rule below therefore also selects the MCP host build.
-- Owner: `src/cli/browser-relay-cli.ts` and `src/commands/browser-relay.ts` brand copyable relay commands after upstream v19.1.0 moved hosting into the extension's native host.
+- Owner: `src/cli/browser-relay-cli.ts` brands copyable relay commands after upstream v19.1.0 moved hosting into the extension's native host.
 - Reason: a shared daemon keeps one `ps` board and one shared-browser claim, while separate directories would race the shared Chrome profile.
 - Coverage: daemon builds compare the shared Utils `VERSION` plus a file-mtime stamp, so the MOMP suffix never orders builds and the newest install wins without ping-pong.
 - Coverage: upstream v19.4.7 keeps re-asking a busy daemon to upgrade while a connection lives (#21943), so the newest install can replace a shared daemon mid-session.
@@ -1023,7 +1013,10 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Reason: canonical upstream cannot own the `@mikeei/momp` package identity or its fork-safe update policy.
 - Required action: retain one MOMP identity owner and publish-time staging boundary.
 - Required action: keep patched Puppeteer and ArkType dependencies embedded in the npm bundle.
-- Required action: use `APP_DISPLAY_NAME` at self-invocation consumers instead of Utils `APP_NAME` or hard-coded `omp`.
+- Required action: use `APP_DISPLAY_NAME` at runtime self-invocation consumers (hints, usage errors, recovery commands) instead of Utils `APP_NAME` or hard-coded `omp`.
+- Owner: `packages/utils/src/cli.ts#renderCommandBody` renders command-position `omp` tokens in command `examples` as the invoked `bin`.
+- Implementation constraint: command `examples` keep upstream's `omp` text, so example-only command files stay byte-identical to upstream.
+- Implementation constraint: `.omp/` paths, `omp://` URLs, `omp-stats`, `omp.fish`, and `#` comment prose are not invocations and stay unchanged.
 - Proof: `test/update-cli.test.ts`.
 - Proof: custom-registry fallback in upstream `test/cli/update-cli.test.ts`.
 - Proof constraint: npm dry-run fixtures create the global package root before checking release-age policy.
@@ -1034,7 +1027,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: actual candidate CLI help, usage errors, and resume recovery hints.
 - Proof: source and packed missing-VHS diagnostics name `omp` and `momp`, respectively.
 - Coverage: upstream v19.4.10 adds `render-system` and `spot`, and extends `mv` and `debug` examples.
-- Required action: brand their copyable examples and usage errors with `APP_DISPLAY_NAME`.
+- Required action: brand their usage errors with `APP_DISPLAY_NAME`; their examples render through the help renderer.
+- Proof: every command's `--help` under published identity (`PI_BUNDLED=true`, `PI_BUNDLED_BINARY_NAME=momp`) shows `momp` invocations while paths, URLs, and comment prose keep `omp`.
 - Proof: publish and smoke gates owned by `project-momp-upgrader`.
 
 ### `MOMP-LSP` — LSP extensions at upstream owners
@@ -1046,8 +1040,6 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: workspace `symbols` (`file: "*"`) without `query` searches the `symbol` name, ignoring its `#N` suffix.
 - Reason: a 30-day session audit (2026-11-20) found 18 workspace symbol searches rejected for a missing `query`.
 - Owner: `src/lsp/tool.ts#LspTool.execute` owns the workspace-symbol query fallback.
-- Coverage: upstream v19.0.0 filters file-scoped symbol queries through `formatMatchingDocumentSymbols`, so MOMP removed its filter helpers and test.
-- Coverage: upstream v19.2.1 ships the tsserver fallback (`src/lsp/config.ts#selectTypescriptServer`, PR #20202) and the first-open silent-load window (`src/lsp/client.ts#settleProjectLoadWithoutProgress`, PR #20204); MOMP dropped both closures.
 - Owner: the project-settings `lsp.md` override owns guidance for file-rename previews, omitted text-edit details, and name-only symbol lookup.
 - Coverage: upstream v18.11.3 owns configurable LSP call and diagnostic-wait budgets.
 - Required action: render the selected profile prompt with its current timeout variables at the dynamic description owner.
@@ -1095,7 +1087,6 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `src/system-prompt.ts` and `src/sdk.ts` own render inputs and session-scoped prompt rebuilds.
 - Owner: project-settings `SYSTEM.template.md` owns guidance inside `{% if textColors %}`.
 - Reason: upstream treats `<span>` as zero-width structure and has no opt-in foreground-span or model-guidance contract.
-- Coverage: upstream v19.2.1 replaces the component Markdown renderer with Tern's `packages/tui/src/text/markdown/` renderer; MOMP re-implemented span scopes in its inline renderer.
 - Coverage: upstream v19.4.9 `printMode` sets `interactiveChrome` and drops LaTeX/color and personality guidance from print runs.
 - Required action: keep `textColors` gated on MOMP UI prompt guidance; `printMode` composes with it rather than replacing it.
 - Coverage: upstream v19.4.10 threads pre-painted SGR state (`SgrState`) through `renderInline`; span scopes compose with it.

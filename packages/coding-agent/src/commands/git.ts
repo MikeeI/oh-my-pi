@@ -27,11 +27,7 @@ export default class Git extends Command {
 		dir: Flags.string({ char: "C", description: "Run in another directory instead of the current one" }),
 	};
 
-	static examples = [
-		`${APP_DISPLAY_NAME} git`,
-		`${APP_DISPLAY_NAME} git HEAD~2`,
-		`${APP_DISPLAY_NAME} git -C ~/projects/app`,
-	];
+	static examples = ["omp git", "omp git HEAD~2", "omp git -C ~/projects/app"];
 
 	async run(): Promise<void> {
 		const { args, flags } = await this.parse(Git);
