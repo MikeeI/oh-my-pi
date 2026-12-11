@@ -20,8 +20,8 @@ import { createInMemoryAuthStorage } from "../helpers/agent-session-setup";
 
 const MISSING_AGENT_DIR = path.join(os.tmpdir(), `omp-tool-prompt-missing-${process.pid}`);
 
-function createSession(agentDir: string = MISSING_AGENT_DIR): ToolSession {
-	const settings = Settings.isolated();
+function createSession(agentDir: string = MISSING_AGENT_DIR, overrides: Record<string, unknown> = {}): ToolSession {
+	const settings = Settings.isolated(overrides);
 	Object.defineProperty(settings, "getAgentDir", { value: () => agentDir });
 	return {
 		cwd: process.cwd(),
@@ -40,7 +40,8 @@ describe("profile-scoped tool prompts", () => {
 			"CUSTOM_READ {% if IS_HL_MODE %}hash{% else %}plain{% endif %}",
 		);
 
-		const description = new ReadTool(createSession(tempDir.path())).description;
+		// The managed profile pins hashline; upstream's default edit mode no longer is.
+		const description = new ReadTool(createSession(tempDir.path(), { "edit.mode": "hashline" })).description;
 
 		expect(description).toBe("CUSTOM_READ hash");
 	});
