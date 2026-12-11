@@ -4,7 +4,6 @@
 
 import { Args, Command, Flags } from "@oh-my-pi/pi-utils/cli";
 import { grievancesHelp as commandHelp } from "../cli/command-help";
-import { APP_DISPLAY_NAME } from "../app-version";
 import { cleanGrievances, listGrievances, pushGrievances } from "../cli/grievances-cli";
 
 export default class Grievances extends Command {
@@ -30,12 +29,12 @@ export default class Grievances extends Command {
 	};
 
 	static examples = [
-		`${APP_DISPLAY_NAME} grievances`,
-		`${APP_DISPLAY_NAME} grievances list --tool find`,
-		`${APP_DISPLAY_NAME} grievances clean --id 209`,
-		`${APP_DISPLAY_NAME} grievances clean --tool find`,
-		`${APP_DISPLAY_NAME} grievances clean --all`,
-		`${APP_DISPLAY_NAME} grievances push`,
+		"omp grievances",
+		"omp grievances list --tool find",
+		"omp grievances clean --id 209",
+		"omp grievances clean --tool find",
+		"omp grievances clean --all",
+		"omp grievances push",
 	];
 
 	async run(): Promise<void> {

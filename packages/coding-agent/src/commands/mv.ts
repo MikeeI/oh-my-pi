@@ -22,10 +22,7 @@ export default class Move extends Command {
 		}),
 	};
 
-	static examples = [
-		`${APP_DISPLAY_NAME} mv ~/src/old-name ~/src/new-name`,
-		`${APP_DISPLAY_NAME} mv --virtual ~/src/old-name ~/src/new-name`,
-	];
+	static examples = ["omp mv ~/src/old-name ~/src/new-name", "omp mv --virtual ~/src/old-name ~/src/new-name"];
 
 	async run(): Promise<void> {
 		const { args, flags } = await this.parse(Move);
