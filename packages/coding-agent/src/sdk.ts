@@ -5393,11 +5393,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			toolSession.toolCommands,
 			options.initialSkillVisibility?.promptHiddenNames,
 		);
-		const {
-			systemPrompt,
-			sources: systemPromptSources,
-			toolCatalog: systemPromptToolCatalog,
-		} = systemPromptResult;
+		const { systemPrompt, sources: systemPromptSources, toolCatalog: systemPromptToolCatalog } = systemPromptResult;
 
 		const promptTemplates = await promptTemplatesPromise;
 		toolSession.promptTemplates = promptTemplates;
