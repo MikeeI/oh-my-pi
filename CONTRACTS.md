@@ -217,6 +217,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v18.22.1 adds `firstCallPreludes` to the Eval description inputs.
 - Required action: render the selected Eval source with `firstCallPreludes`.
 - Required action: keep accepted session tool names and other description inputs flowing through the selected profile description.
+- Coverage: upstream v19.5.0 makes `sloppy` (`@@:open` grammar) the default edit mode and returns Eval doc topics as a record; selected sources keep both inputs.
+- Required action: pin tests that render mode-dependent Read inputs to an explicit edit mode.
 - Coverage: upstream v18.19.0 removes `task.file` and adds `task.steps`, which swaps the Task `task` field for `steps`.
 - Required action: pass `steps` and `inlinePreludes` through selected sources and preserve their conditional Settings guidance.
 - Coverage: upstream v18.14.2 adds operator-approved per-call model render inputs to Task and Eval.
@@ -766,8 +768,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: `maxBytes` limits the byte count after `startByte`, not an absolute end offset.
 - Coverage: upstream v19.4.6 reads through one reused `fs.FileHandle` buffer, 64 KiB first and doubling to 1 MiB, capped at the size at open.
 - Required action: start that handle's reads at `startByte`, cap them at `maxBytes` and the size after `startByte`, and pass byte lengths from the conversation projection owner.
-- Coverage: upstream v18.14.0 bounds malformed-record recovery with growing newline-cut parse windows.
-- Required action: retain that window over decoded text and map consumed UTF-16 positions back to exact byte offsets.
+- Coverage: upstream v19.5.0 bounds every parse with a `JSONL_PARSE_WINDOW` newline cut (`jsonlWindowEnd`) and yields on parse work.
+- Required action: apply that window, its whitespace-only advance, and its recovery reset over decoded text, and map consumed UTF-16 positions back to exact byte offsets.
 - Owner: upstream `src/session/session-loader.ts#visitEntriesFromFileStream` owns streamed journal parsing.
 - Coverage: upstream v18.20.1 moves header-id parsing into `src/session/session-header-id.ts`; retain only the byte-offset helpers here.
 - Reason: Bun 1.4.3 `Bun.JSONL.parseChunk` parses typed arrays about 2.4x slower than strings on session JSONL.
@@ -997,6 +999,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `src/commands/session.ts` and `src/cli/command-help.ts#sessionHelp` use active identity for session transfer and lease-probe help and usage.
 - Owner: `src/cli/gallery-screenshot.ts#captureGalleryScreenshots` uses active identity in missing-VHS recovery commands.
 - Owner: upstream v19.0.0 daemon consumers `src/daemon/client.ts`, `src/disasm/client.ts`, `src/tools/browser/shared-daemon.ts`, `src/cli/ps-cli.ts`, and `src/commands/ps.ts` render recovery hints and `ps` examples with active identity.
+- Owner: `src/session/project-move.ts#moveProject` brands the cross-mount `mv --virtual` recovery hint that upstream v19.5.0 added.
 - Coverage: upstream v19.0.0 replaces per-project brokers with one per-user daemon under `run/daemon`, which MOMP and upstream share.
 - Coverage: upstream v19.1.0 also hosts MCP servers in that shared daemon; the newest-install rule below therefore also selects the MCP host build.
 - Owner: `src/cli/browser-relay-cli.ts` and `src/commands/browser-relay.ts` brand copyable relay commands after upstream v19.1.0 moved hosting into the extension's native host.
