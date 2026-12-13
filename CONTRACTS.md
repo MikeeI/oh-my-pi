@@ -332,6 +332,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `src/sdk.ts` applies Main and Settings stream-option decoration before offline capture and real dispatch.
 - Coverage: upstream v18.22.1 adds `omitDemotedReasoning` to Main stream options.
 - Required action: set it in the shared Main stream options before offline capture, so previews match dispatch.
+- Coverage: upstream v19.6.0 projects `persistent` effort controls onto Main requests through `src/session/persistent-thinking.ts#PersistentThinking.transform`.
+- Required action: apply that projection before offline capture, so first-message previews and wire hashes carry the dispatched controls.
 - Owner: `src/sdk.ts#CreateAgentSessionOptions.uiPromptPreview` renders `hasUI`-gated Main prompt inputs without UI runtime behavior.
 - Implementation constraint: inspection keeps `hasUI` false because it also drives LSP warmup, MCP deferral, and model fallback.
 - Owner: `src/sdk.ts#createAgentSessionScoped` suppresses provider connection prewarming for offline capture.
@@ -648,6 +650,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: ordinary slash-looking text retains normal user styling; copy and rewind retain the original invocation.
 - Owner: upstream `src/modes/interactive/messages.tsx#promptFace` builds the row's RichText from the typed invocation and marks command rows.
 - Owner: `src/ui/transcript/messages/user-message.tsx#withCommandChip` marks the leading `/name` natively and for the terminal.
+- Coverage: upstream v19.6.0 extracts `user-message.tsx#keywordMarks` for the bubble and skill card; the bubble feeds it the command-chip view's marks.
 - Owner: upstream `src/ui/styles/messages/user.ts#paintRichTextChips` fills chips that carry `src/atoms/format.ts#RichTextTermChip.fill`.
 - Implementation constraint: a matching optimistic row is replaced by the canonical message so the command chip appears.
 - Owner: `src/modes/controllers/event-controller.ts` owns that replacement in the user `message_start` handler.
@@ -1055,7 +1058,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: completed Read groups show exact native-token totals as `Read (N) · 14,823 Read Tokens`.
 - Contract: totals count final sanitized text after TTSR once per executed Read call, never per rendered target row.
 - Contract: pending groups, unavailable counters, image-only results, and historic results without metadata omit the total.
-- Contract: Read totals stay visible regardless of `display.showTokenUsage` because they describe tool payload.
+- Contract: Read totals stay visible regardless of `display.usage` because they describe tool payload.
 - Contract: single-row, inline-preview, and full Read result titles place the total after the path.
 - Owner: `packages/agent/src/tokenizer.ts` owns exact native-count availability.
 - Owner: `src/session/agent-session.ts` owns final Read-result measurement in `ReadToolDetails.readTextTokens`.
