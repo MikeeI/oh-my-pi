@@ -10186,6 +10186,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	#assertRoutineCatalog(slashCommands: readonly FileSlashCommand[], routines: readonly Routine[]): void {
 		const reservedNames = new Set<string>();
 		for (const command of slashCommands) reservedNames.add(command.name);
+		for (const template of this.#promptTemplates) reservedNames.add(template.name);
 		for (const command of this.customCommands) reservedNames.add(command.command.name);
 		validateRoutineCommandNames(routines, reservedNames);
 	}
@@ -10784,6 +10785,8 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		followUps: PromptFollowUps | undefined,
 		routineStep: boolean,
 	): Promise<boolean> {
+		// Maintenance can outlive an abort. Check before sampling the new prompt generation.
+		if (routineStep) this.#activeRoutineAbortController?.signal.throwIfAborted();
 		const expandPromptTemplates = options?.expandPromptTemplates ?? true;
 		// Slash/custom-command handling below rewrites `text`; keep the original
 		// so a dropped prompt is handed back exactly as the user typed it.
@@ -10838,11 +10841,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					}
 					text = customResult;
 				}
-			}
 
-			if (text.startsWith("/")) {
-				const handledRoutine = await this.runRoutineInvocation(text);
-				if (handledRoutine) {
+				if (text.startsWith("/") && (await this.runRoutineInvocation(text))) {
+					followUps?.release();
 					return false;
 				}
 			}
@@ -10867,7 +10868,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			{ images: options?.images, audios: options?.audios },
 		);
 		if (this.#promptGeneration !== preflightGeneration) {
-			this.#reportDroppedPrompt(typedText, options, followUps);
+			this.#reportDroppedPrompt(typedText, dropOptions, followUps);
 			if (options?.throwOnDrop) throw new PromptDroppedError();
 			return true;
 		}
@@ -11119,9 +11120,6 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 
 		const token = Symbol(invocation.routine.name);
 		const abortController = new AbortController();
-		const throwIfCancelled = () => {
-			if (abortController.signal.aborted) throw new Error("Routine cancelled");
-		};
 		this.#activeRoutineToken = token;
 		this.#activeRoutineAbortController = abortController;
 		this.refreshIdleMaintenance();
@@ -11145,7 +11143,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			);
 			total = plan.steps.length;
 			for (let i = 0; i < plan.steps.length; i++) {
-				throwIfCancelled();
+				abortController.signal.throwIfAborted();
 				const step = plan.steps[i];
 				currentIndex = i + 1;
 				await options.onProgress?.({
@@ -11155,22 +11153,21 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					total,
 					step: step.label,
 				});
-				throwIfCancelled();
+				abortController.signal.throwIfAborted();
 				const previousAssistant = this.getLastAssistantMessage();
 				const previousCostRefusal = this.#costCapRefusal;
 				await this.#promptInternal(step.text, { expandPromptTemplates: false, throwOnDrop: true }, token);
 				// Recovery can replace a failed turn; evaluate only the settled outcome.
 				await this.waitForIdle();
-				throwIfCancelled();
+				abortController.signal.throwIfAborted();
 				if (this.#costCapRefusal && this.#costCapRefusal !== previousCostRefusal) {
 					throw new Error(this.#costCapRefusal.message);
 				}
 				const assistant = this.getLastAssistantMessage();
-				if (
-					assistant &&
-					assistant !== previousAssistant &&
-					(assistant.stopReason === "error" || assistant.stopReason === "aborted")
-				) {
+				if (!assistant || assistant === previousAssistant) {
+					throw new Error(`Routine step ${step.label} ended without an assistant response`);
+				}
+				if (assistant.stopReason !== "stop") {
 					throw new Error(
 						assistant.errorMessage ?? `Routine step ${step.label} ended with ${assistant.stopReason}`,
 					);
@@ -11234,6 +11231,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	): Promise<boolean> {
 		const followUps = this.#createPromptFollowUps(options?.followUps);
 		try {
+			if (message.attribution === "user") this.#throwIfRoutineRunning();
 			this.#rejectQueuedExtensionCommands(options?.followUps);
 			if (followUps) await this.#preparePromptFollowUps(followUps);
 			// Same barrier/claim protocol as prompt(): skill invocations, collab peer
@@ -11293,6 +11291,8 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		outcome: PromptDispatchOutcome,
 		followUps: PromptFollowUps | undefined,
 	): Promise<boolean> {
+		// A routine can acquire the session while this prompt waits for maintenance.
+		if (message.attribution === "user") this.#throwIfRoutineRunning();
 		// A prompt that lands on a queue reaches the agent there: its follow-ups queue right behind it.
 		const onPromptQueuedAdmitted = followUps
 			? () => {
@@ -14747,7 +14747,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		while (this.#projectMoveInput) await this.#projectMoveInput.promise;
 		const userInterrupt = isInterruptReason(options?.reason);
 		this.#pendingAbortErrorId = userInterrupt ? AIError.create(AIError.Flag.UserInterrupt) : undefined;
-		this.#activeRoutineAbortController?.abort();
+		this.#activeRoutineAbortController?.abort(new Error("Routine cancelled"));
 		// Latch only when the interrupt stops something; an idle Esc would otherwise fold
 		// every later background completion for the rest of the session. A paused run counts:
 		// stopping it ends the wait, so the jobs it awaited fold their results into context.

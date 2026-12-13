@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Repeated identical prompts now receive distinct Mistral Vibe turn IDs without changing IDs during tool continuations.
+
 ## [19.6.0] - 2026-12-12
 
 ### Added

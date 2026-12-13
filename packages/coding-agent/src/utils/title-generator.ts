@@ -16,7 +16,9 @@ import {
 	retryTransientCompletion,
 } from "@oh-my-pi/pi-ai";
 import { StreamMarkupHealing } from "@oh-my-pi/pi-ai/utils/stream-markup-healing";
+import { Lexer, type Token, type Tokens } from "@oh-my-pi/pi-utils/marked";
 import { SPINNER_FRAMES } from "../modes/view-model/theme/symbols";
+import { operatorTitleText } from "../session/messages";
 import { userDisplayText } from "../session/transcript/transcript-entry";
 import { $env, isTerminalHeadless, isWsl, logger, prompt } from "@oh-my-pi/pi-utils";
 import { cfgOffline } from "../config/auxiliary-model-policy";
@@ -37,7 +39,7 @@ import { detectTerminalId } from "@oh-my-pi/pi-tui/driver/caps/identity";
 import { writeTerminalSequence } from "@oh-my-pi/pi-tui/driver/session";
 import { reportProgramResume } from "./program-resume";
 import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
-import { formatTitleUserMessage, stripCodeBlocks } from "../tiny/message-preproc";
+import { formatTitleUserMessage } from "../tiny/message-preproc";
 
 const TITLE_SYSTEM_PROMPT = prompt.render(titleSystemPrompt);
 const TITLE_MARKER_INSTRUCTION = prompt.render(titleMarkerInstruction);
@@ -228,8 +230,22 @@ function extractTextOnly(message: AgentMessage): string {
 		.join("\n");
 }
 
+// Unlike the single-message title heuristic, a transcript must never restore
+// code when little prose survives. Let the Markdown lexer match fence lengths.
+function transcriptProse(tokens: readonly Token[]): string {
+	let prose = "";
+	for (const token of tokens) {
+		if (token.type === "code") continue;
+		if (token.type === "blockquote") prose += `${transcriptProse((token as Tokens.Blockquote).tokens)}\n`;
+		else if (token.type === "list") {
+			for (const item of (token as Tokens.List).items) prose += `${transcriptProse(item.tokens)}\n`;
+		} else prose += token.raw;
+	}
+	return prose;
+}
+
 function capTranscriptMessage(text: string): string {
-	const cleaned = stripCodeBlocks(text).trim();
+	const cleaned = (text.includes("```") || text.includes("~~~") ? transcriptProse(Lexer.lex(text)) : text).trim();
 	return cleaned.length > TITLE_TRANSCRIPT_MAX_MESSAGE_CHARS
 		? `${cleaned.slice(0, TITLE_TRANSCRIPT_MAX_MESSAGE_CHARS)}…`
 		: cleaned;
@@ -242,15 +258,23 @@ function selectRecentTitleMessages(messages: readonly AgentMessage[]): RecentTit
 
 	for (let index = messages.length - 1; index >= 0; index--) {
 		const message = messages[index];
-		if (!message || (message.role !== "user" && message.role !== "assistant")) continue;
-		if (message.role === "user" && userCount >= TITLE_TRANSCRIPT_MAX_USER_MESSAGES) continue;
+		if (!message || (message.role !== "user" && message.role !== "assistant" && message.role !== "custom")) continue;
+		const role = message.role === "custom" ? "user" : message.role;
+		if (role === "user" && userCount >= TITLE_TRANSCRIPT_MAX_USER_MESSAGES) continue;
 		if (message.role === "assistant" && assistantCount >= TITLE_TRANSCRIPT_MAX_ASSISTANT_MESSAGES) continue;
 
-		const text = capTranscriptMessage(message.role === "user" ? userDisplayText(message) : extractTextOnly(message));
+		const visible =
+			message.role === "custom"
+				? message.display && operatorTitleText(message)
+				: message.role === "user"
+					? userDisplayText(message)
+					: extractTextOnly(message);
+		if (!visible) continue;
+		const text = capTranscriptMessage(visible);
 		if (!text) continue;
 
-		selected.push({ role: message.role, text, index });
-		if (message.role === "user") userCount++;
+		selected.push({ role, text, index });
+		if (role === "user") userCount++;
 		else assistantCount++;
 
 		if (

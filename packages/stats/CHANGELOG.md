@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Usage without a recorded price or catalog rate now counts as unpriced instead of free after journal sync.
+
 ## [19.5.1] - 2026-12-11
 
 ### Fixed

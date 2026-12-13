@@ -17,27 +17,7 @@
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
-import type { StreamOptions } from "../types";
-
-/** Wire shape of a chat-completions message: the converted request, not the runtime message. */
-interface WireMessage {
-	role: string;
-	content?: unknown;
-}
-
-/** Only the text of a message reaches the id; images and tool parts are normalized to tags. */
-function wireText(content: unknown): string {
-	if (typeof content === "string") return content;
-	if (!Array.isArray(content)) return "";
-	return content
-		.map(part => {
-			if (typeof part === "object" && part !== null && "text" in part && typeof part.text === "string")
-				return part.text;
-			const type = typeof part === "object" && part !== null && "type" in part ? String(part.type) : "part";
-			return `[${type}]`;
-		})
-		.join("\n");
-}
+import type { Message, StreamOptions } from "../types";
 
 /** The Vibe CLI release this fingerprint mirrors; set `headers.User-Agent` to pin another. */
 const VIBE_CLI_VERSION = "3.2.0";
@@ -79,15 +59,26 @@ const BASE_METADATA: Record<string, string> = {
  * the current user message keeps every follow-up call of one turn on the id the
  * CLI would report, and moves it when a new turn starts.
  */
-function vibeMessageId(messages: readonly WireMessage[]): string {
-	let lastUserText = "";
-	for (let index = messages.length - 1; index >= 0; index--) {
-		const message = messages[index];
-		if (message.role !== "user") continue;
-		lastUserText = wireText(message.content);
-		break;
+function vibeMessageId(messages: readonly Message[]): string {
+	const user = messages.findLast(message => message.role === "user");
+	const hash = createHash("sha256");
+	if (user) {
+		// Wire conversion drops timestamps and normalizes attachments. Count only
+		// ties so tool calls and trimming older unrelated turns cannot shift the id.
+		let occurrence = 0;
+		for (const message of messages) {
+			if (message.role === "user" && message.timestamp === user.timestamp) occurrence++;
+		}
+		hash.update(`${user.timestamp}:${occurrence}:`);
+		if (typeof user.content === "string") hash.update(user.content);
+		else
+			for (const part of user.content) {
+				hash.update(part.type);
+				if (part.type === "text") hash.update(part.text);
+				else if ("data" in part) hash.update(part.data);
+			}
 	}
-	const digest = createHash("sha256").update(lastUserText).digest("hex").slice(0, 32);
+	const digest = hash.digest("hex").slice(0, 32);
 	return `user-turn-${digest}-1`;
 }
 
@@ -105,7 +96,7 @@ export function isVibeAttribution(compat: { extraBody?: Record<string, unknown> 
  */
 export function applyVibeMetadata(
 	params: { metadata?: unknown },
-	messages: readonly WireMessage[],
+	messages: readonly Message[],
 	options: StreamOptions | undefined,
 ): void {
 	const existing = params.metadata;

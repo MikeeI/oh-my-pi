@@ -537,6 +537,28 @@ describe("title generator", () => {
 		expect(transcript).toContain("<user>\n/review actual target\n</user>");
 		expect(transcript).not.toContain("Hidden expanded instructions");
 	});
+
+	it("keeps visible custom requests and short prose without restoring fenced code in rename input", () => {
+		const skill = {
+			role: "custom",
+			customType: "skill-prompt",
+			attribution: "user",
+			display: true,
+			content: "expanded instructions",
+			details: { name: "check", args: "src" },
+			timestamp: 1,
+		} as const;
+		const transcript = formatRecentTitleTranscript([
+			skill,
+			{ ...skill, customType: "collab-prompt", content: "peer request" },
+			{ ...skill, customType: "collab-prompt", content: "hidden", display: false },
+			{ role: "user", content: "OK\n````md\n```\ninner\n```\n````", timestamp: 2 },
+			{ role: "user", content: "~~~ts\nunfinished", timestamp: 3 },
+		]);
+		expect(transcript).toBe(
+			"<chat>\n<user>\n/skill:check src\n</user>\n\n<user>\npeer request\n</user>\n\n<user>\nOK\n</user>\n</chat>",
+		);
+	});
 });
 
 // The terminal title runtime is a module-global composing the emitted title from an extension override, a run-state
