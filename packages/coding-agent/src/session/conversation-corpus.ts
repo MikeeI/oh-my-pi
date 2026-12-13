@@ -2,11 +2,13 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { isRecord, logger } from "@oh-my-pi/pi-utils";
 import { LRUCache } from "@oh-my-pi/pi-utils/lru";
+import { operatorTitleText } from "./messages";
 import type { FileEntry } from "./session-entries";
 import { listSessionsModifiedSince, type SessionDiscoveryFailure, type SessionInfo } from "./session-listing";
 import { visitEntriesFromFileStream } from "./session-loader";
 import { SessionManager } from "./session-manager";
 import { FileSessionStorage } from "./session-storage";
+import { customMessageEntryMessage } from "./transcript/transcript-entry";
 
 /** Retained visible text across all cached journals, in UTF-16 code units plus per-message overhead. */
 const TRANSCRIPT_CACHE_MAX_CHARS = 32 * 1024 * 1024;
@@ -47,8 +49,9 @@ export async function listConversationSessions(options: {
 }): Promise<ConversationSessionCorpus> {
 	const currentPath = options.currentSessionFile ? path.resolve(options.currentSessionFile) : undefined;
 	let discoveryFailures = 0;
+	let activeFailure: SessionDiscoveryFailure | undefined;
 	const onFailure = (failure: SessionDiscoveryFailure) => {
-		if (failure.stage !== "enumeration" && path.resolve(failure.path) === currentPath) return;
+		if (failure.stage !== "enumeration" && path.resolve(failure.path) === currentPath) activeFailure = failure;
 		discoveryFailures++;
 		logger.warn("Conversation discovery skipped session data", {
 			...failure,
@@ -63,9 +66,16 @@ export async function listConversationSessions(options: {
 					? path.dirname(currentPath)
 					: SessionManager.getDefaultSessionDir(options.cwd, undefined, new FileSessionStorage())));
 	const sessions = await listSessionsModifiedSince(
-		{ modifiedSinceMs: options.modifiedSinceMs, sessionDir },
+		{ modifiedSinceMs: options.modifiedSinceMs, sessionDir, currentSessionFile: currentPath },
 		onFailure,
 	);
+	// A missing header can hide the only continuation link. Other journals
+	// could then expose the active conversation as apparently independent hits.
+	if (activeFailure) {
+		throw new Error(`Cannot exclude active continuation copies: active journal ${activeFailure.stage} failed.`, {
+			cause: activeFailure.error,
+		});
+	}
 	return { sessions, discoveryFailures };
 }
 
@@ -195,10 +205,17 @@ class TranscriptProjector {
 			this.#sawHeader = true;
 			return;
 		}
-		if (entry.type !== "message") return;
-		const timestampMs = entryTimestampMs(entry.timestamp, entry.message);
+		if (entry.type !== "message" && entry.type !== "custom_message") return;
+		const message = entry.type === "message" ? entry.message : customMessageEntryMessage(entry);
+		const timestampMs = entryTimestampMs(entry.timestamp, message);
 		if (timestampMs === undefined) return;
-		const visible = visibleText(entry.message);
+		if (message?.role === "custom") {
+			// A skill without invocation metadata must never fall back to its expanded body.
+			const text = message.display === true && operatorTitleText(message)?.trim();
+			if (text) this.messages.push({ entryId: entry.id, timestampMs, role: "user", text });
+			return;
+		}
+		const visible = visibleText(message);
 		if (!visible) return;
 		this.messages.push({ entryId: entry.id, timestampMs, ...visible });
 	};

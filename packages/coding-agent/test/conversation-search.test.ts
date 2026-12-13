@@ -270,6 +270,8 @@ describe("conversation_search", () => {
 					.join("\n") + "\n",
 			);
 		}
+		await fs.symlink(activeFile, tempDir.join("sessions/active-alias.jsonl"));
+		await fs.symlink("parent.jsonl", tempDir.join("sessions/parent-alias.jsonl"));
 		const tool = new ConversationSearchTool(makeToolSession(cwd, activeFile));
 		const search = async (limit: number) => {
 			const result = await tool.execute(`continuation-${limit}`, { query: "needle", format: "json", limit });
@@ -291,6 +293,10 @@ describe("conversation_search", () => {
 		const small = await search(1);
 		expect(small.body.total_matches).toBe(3);
 		expect(small.hits).toEqual(large.hits.slice(0, 1));
+
+		// Even a warm scan cannot use a failed active header as evidence that no copies exist.
+		await Bun.write(activeFile, "broken header\n");
+		await expect(search(3)).rejects.toThrow("Cannot exclude active continuation copies");
 	});
 
 	it("preserves exact phrases and includes their match after length-changing Unicode lowercase", async () => {

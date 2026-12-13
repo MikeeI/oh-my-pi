@@ -54,9 +54,9 @@ export interface MessageStats {
 	 */
 	serviceTier?: ServiceTier | null;
 	/**
-	 * Ingest refused to price this request: a scheduled (time-based) card with no
-	 * recoverable request timestamp, so `usage.cost.total` of 0 is unknown spend
-	 * rather than a free request. Always written by `rowToMessageStats`; optional
+	 * No recorded price or usable catalog tariff was available, so
+	 * `usage.cost.total` of 0 is unknown spend rather than a free request.
+	 * Always written by `rowToMessageStats`; optional
 	 * only because session fixtures that stand in for ingest input are typed as
 	 * `MessageStats` too.
 	 */

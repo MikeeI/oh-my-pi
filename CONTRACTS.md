@@ -171,6 +171,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: `--system-template <path>` selects an explicit Jinja Main template for this process.
 - Contract: `--system-prompt-template` is not an accepted alias for canonical `--system-template`.
 - Contract: `--agents-file <path>` replaces only user-level `AGENTS.md` while retaining project discovery.
+- Contract: additional workspace roots contribute project context only, never a second user-level context.
 - Contract: both flags support spaced and equals syntax, relative paths, `~`, and regular-file symlinks.
 - Contract: explicit empty, missing, unreadable, and non-regular paths fail.
 - Contract: an explicit AGENTS file rejects whitespace-only content before replacing discovered user context.
@@ -295,7 +296,10 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: provider JSON lists rendered provider tool names and descriptions so operators can verify profile tool overrides.
 - Contract: `--provider`, `--dynamic-parts`, `--breakdown`, and `--codex-wire-hash` are mutually exclusive.
 - Contract: `--subagent <name>` previews a configured fresh top-level Child through runtime composition owners.
-- Contract: Main inspection previews the headless print, RPC, and SDK Main by default.
+- Contract: Main inspection defaults to print mode.
+- Contract: `--rpc` previews RPC and default SDK sessions instead of suppressing personality and interactive chrome.
+- Contract: `--rpc` conflicts with `--ui` and `--subagent`.
+- Owner: `src/task/executor.ts#usesYield` enables `yield` only for an effective output schema, including in previews.
 - Contract: `--ui` previews the interactive TUI Main prompt, including `ask`, `cfg://`, terminal rendering guidance, and `textColors`.
 - Contract: `--ui` keeps UI runtime effects off, so LSP warmup, MCP discovery deferral, and interactive model fallback never alter the preview.
 - Contract: `--ui` is Main-only and fails as a usage error with `--subagent`.
@@ -560,9 +564,14 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: RPC clients surface reload rejection instead of silently accepting invalid candidate state.
 - Contract: failed directory scans reject routine reloads; only an absent routine directory is optional.
 - Contract: duplicate or conflicting routines fail before command advertisement.
-- Contract: SDK and print sessions reject routine names owned by session file or custom commands at construction, reload, and replacement.
+- Contract: session file commands, custom commands and prompt templates reserve names before any routine catalog change.
 - Contract: autocomplete shows the declared description without synthetic routine suffixes.
 - Contract: execution serializes active routine work and reports progress.
+- Contract: `runCommands: false` disables routine execution.
+- Contract: user-attributed custom input cannot interrupt a routine.
+- Contract: only a new settled `stop` advances a step.
+- Contract: cancellation during maintenance prevents resumed dispatch of an internal step.
+- Contract: a successful routine releases its held follow-ups exactly once in submission order.
 - Contract: a terminal step failure stops the routine, reports failed, and prevents subsequent steps.
 - Contract: cancellation reports cancelled, including during the final step, and never reports complete afterward.
 - Contract: complete is reported only after every planned step finishes successfully.
@@ -614,6 +623,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: blank `/rename` generates a title from recent user and Assistant transcript context.
 - Contract: generated title input omits tools, thinking, and code fences.
 - Contract: transcript-based titles use confirmed file-command invocations instead of hidden expanded instructions.
+- Contract: visible skill invocations and collaboration requests count as user turns without exposing skill bodies.
+- Owner: `src/utils/title-generator.ts#selectRecentTitleMessages` excludes fenced code even without surrounding prose.
 - Contract: title generation ignores Assistant follow-up questions unless a later user reply selects or answers them.
 - Contract: blank manual `/rename` generation carries `AUTO:` while remaining replaceable; automatic first-input and replan titles remain replaceable without that marker.
 - Contract: a card-form title carries `AUTO:` after its card, so the card still parses and carries over.
@@ -685,6 +696,9 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: copies with different visible content and messages added on divergent branches remain searchable.
 - Contract: only visible human user and Assistant text participates in matching and excerpts.
 - Contract: confirmed file commands are searched by visible invocation, never by their hidden expanded instructions.
+- Contract: visible user-attributed skill and collaboration prompts match their operator text.
+- Contract: file symlinks count once in either scope and cannot reintroduce the active session.
+- Contract: search fails if an enumerated active journal cannot be checked for continuation copies.
 - Contract: all-term and phrase modes are deterministic and case-insensitive.
 - Contract: phrase matching preserves internal whitespace after trimming outer query whitespace.
 - Contract: an empty query fails validation naming an empty string, never its numeric length; searches never list conversations without a term.
@@ -909,6 +923,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: a request of the `mistral` provider whose `compat.extraBody` sets `metadata.call_source` to `vibe_code` is attributed to the plan's Vibe allowance, not API credits.
 - Contract: such a request carries the Vibe CLI's `Mistral-Vibe/<version>` User-Agent, an `x-affinity` session header, and a `metadata` block naming the client, host, and turn.
 - Contract: `call_type`, `session_id`, and `message_id` come from the running conversation; operator-supplied metadata fields are preserved.
+- Contract: identical prompts in successive turns have distinct IDs that remain stable through tool continuations.
 - Contract: `x-session-id`, which only this client sends, is absent from attributed requests.
 - Owner: `packages/ai/src/providers/mistral-vibe-attribution.ts`, applied from `packages/ai/src/providers/openai-completions.ts`.
 - Reason: Mistral routes a completion to the Vibe allowance only on that body marker; the credential's origin and the User-Agent are not consulted.
@@ -935,6 +950,10 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: the standalone `omp-stats` binary keeps upstream behavior and is not fork-published.
 - Owner: `packages/coding-agent/src/cli/stats-summary.ts` owns ranges, loading, ranking, sanitization, and rendering.
 - Owner: `packages/coding-agent/src/cli/stats-cli.ts` owns MOMP command integration.
+- Owner: `packages/stats/src/db.ts#resolveStoredCost` marks absent prices without a catalog card as unknown.
+- Owner: `packages/stats/src/types.ts#MessageStats.costUnpriced` preserves that distinction through aggregation.
+- Required action: reparse old journals once because stored zeros alone cannot distinguish absent and recorded prices.
+- Proof: `packages/stats/test/db-cost.test.ts` and `packages/stats/test/parser-malformed-entries.test.ts`.
 - Owner: upstream `packages/stats/src/rollup.ts#getUsageAttribution` owns per-agent and side-channel usage aggregation.
 - Owner: `packages/stats/src/aggregator.ts#getSummaryStats` loads the complete 24h summary with one shared cutoff.
 - Owner: `packages/stats/src/aggregator.ts#getOverallStatsForRange` loads totals without dashboard or detail aggregates.
@@ -982,6 +1001,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: missing-session picker and new-session recovery commands retain the profile selected for the failing launch.
 - Contract: upstream/source identity retains `omp`; shared `.omp` paths and protocol namespaces remain unchanged.
 - Owner: `src/app-version.ts` owns runtime identity and upstream-version comparison.
+- Owner: `src/commands/secrets.ts` and `src/cli/ps-data.ts#resolveUnit` use that identity in usage and recovery errors.
 - Owner: `src/task/isolation-runner.ts#renderIsolationError` supplies active binary identity to recovery templates.
 - Owner: `src/tools/browser/relay/probe.ts#UPDATE_RELAY_EXTENSION` uses the active identity for relay recovery.
 - Implementation constraint: the bundled isolation-error template uses `appDisplayName` even without a profile override.

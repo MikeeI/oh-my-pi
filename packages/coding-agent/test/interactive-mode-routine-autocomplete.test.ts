@@ -135,23 +135,20 @@ describe("InteractiveMode routine autocomplete", () => {
 		expect(item?.iconName).toBeUndefined();
 	});
 
-	it("filters prompt templates that share a routine name", async () => {
+	it("rejects a routine before it can hide a prompt template", async () => {
 		await writeRoutine("review-all");
 		const created = createHarness([
 			{
 				name: "review-all",
-				description: "Prompt template should be hidden (project)",
-				content: "ignored",
+				description: "Project review template",
+				content: "Review the project",
 				source: "(project)",
 			},
 		]);
-		const slot = captureAutocompleteProvider(created.mode);
-
-		await created.mode.refreshSlashCommandState(tempDir.path());
-
-		const matches = (await fetchSlashItems(slot.current!, "/review-all")).filter(item => item.value === "review-all");
-		expect(matches).toHaveLength(1);
-		expect(matches[0]?.description).toBe("Run core PR review routines");
+		await expect(created.mode.refreshSlashCommandState(tempDir.path())).rejects.toThrow(
+			"Routine /review-all conflicts with existing slash command /review-all",
+		);
+		expect(created.session.routines).toEqual([]);
 	});
 
 	it("rejects routine collision with builtin slash command", async () => {

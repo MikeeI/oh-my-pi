@@ -224,7 +224,7 @@ describe("legacy entries without a recorded price", () => {
 		raw.exec("DELETE FROM messages");
 		raw.exec("DELETE FROM file_offsets");
 		// A database from the previous release has never seen this key at all.
-		raw.exec("DELETE FROM meta WHERE key = 'messages_cost_unpriced_v1'");
+		raw.exec("DELETE FROM meta WHERE key = 'messages_cost_unpriced_v2'");
 		// Every sentinel that also wipes `file_offsets` is spent, so only the unpriced marker's can trigger a re-parse.
 		for (const key of [
 			"user_messages_v9",
@@ -232,6 +232,7 @@ describe("legacy entries without a recorded price", () => {
 			"user_message_links_v1",
 			"premium_requests_priority_v2",
 			"messages_cost_reingest_v1",
+			"messages_cost_unpriced_v1",
 		]) {
 			raw.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, 'complete')").run(key);
 		}
@@ -266,7 +267,7 @@ describe("legacy entries without a recorded price", () => {
 		expect(offsets).not.toBeNull();
 		closeDb();
 		const meta = new Database(getStatsDbPath());
-		expect(meta.prepare("SELECT value FROM meta WHERE key = ?").get("messages_cost_unpriced_v1")).toEqual({
+		expect(meta.prepare("SELECT value FROM meta WHERE key = ?").get("messages_cost_unpriced_v2")).toEqual({
 			value: "complete",
 		});
 		meta.close();

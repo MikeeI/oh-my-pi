@@ -138,6 +138,15 @@ describe("stats subscription cost correction", () => {
 		});
 	});
 
+	it("distinguishes missing pricing from an explicit zero for uncatalogued requests", async () => {
+		await initDb();
+		const fields = { provider: "custom", model: "uncatalogued", api: "openai-completions" };
+		insertMessageStats([costless("unknown", fields, MILLION_INPUT), row("free", fields)]);
+		expect(costOf("unknown")?.costUnpriced).toBe(true);
+		expect(costOf("free")?.costUnpriced).toBe(false);
+		expect(getOverallStats()).toMatchObject({ unpricedRequests: 1, totalRequests: 2 });
+	});
+
 	it("marks SuperGrok usage without a reference price as unpriced", async () => {
 		await initDb();
 		insertMessageStats([row("xai-unpriced", { ...SUPERGROK, model: "test-supergrok-without-reference-price" })]);
