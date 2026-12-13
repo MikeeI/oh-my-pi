@@ -19,6 +19,9 @@
 ### Added
 
 - Generate a year-in-review report for a calendar year, with stats on time spent, activity streaks, prompting patterns, voice usage, models, agents, and projects. Prompt counts include only prompts typed by people.
+### Fixed
+
+- Usage without a recorded price or catalog rate now counts as unpriced instead of free after journal sync.
 
 ## [19.5.1] - 2026-12-11
 

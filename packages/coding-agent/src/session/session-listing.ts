@@ -1774,16 +1774,20 @@ async function resolveStableRealPath(file: string, realDirs: Map<string, Promise
 	}
 }
 
-async function dedupeRealPaths(files: readonly string[]): Promise<string[]> {
+async function dedupeRealPaths(files: readonly string[], preferredFile?: string): Promise<string[]> {
 	const realDirs = new Map<string, Promise<string>>();
 	// Resolved concurrently: one realpath after another dominates a listing of every project.
-	const keys = await Promise.all(files.map(file => resolveStableRealPath(file, realDirs)));
-	const seen = new Set<string>();
-	return files.filter((_, index) => {
-		if (seen.has(keys[index])) return false;
-		seen.add(keys[index]);
-		return true;
-	});
+	const [keys, preferredKey] = await Promise.all([
+		Promise.all(files.map(file => resolveStableRealPath(file, realDirs))),
+		preferredFile && resolveStableRealPath(preferredFile, realDirs),
+	]);
+	const unique = new Map<string, string>();
+	for (const [index, key] of keys.entries()) {
+		// Search excludes the active path and reads its continuation metadata by
+		// that name, even if a different bucket yielded its symlink first.
+		if (!unique.has(key)) unique.set(key, preferredFile && key === preferredKey ? preferredFile : files[index]);
+	}
+	return [...unique.values()];
 }
 
 /**
@@ -1865,6 +1869,7 @@ async function newestSessionFiles(
 	pattern: string,
 	storage: SessionStorage,
 	onFailure?: SessionDiscoveryReporter,
+	preferredFile?: string,
 ): Promise<StatedSessionFile[]> {
 	// A pattern that crosses buckets (`*/*.jsonl`) is scanned bucket by
 	// bucket, so a symlinked bucket is skipped rather than followed; a
@@ -1883,7 +1888,9 @@ async function newestSessionFiles(
 		if (!isEnoent(error)) onFailure?.({ path: root, stage: "enumeration", error });
 		return [];
 	}
-	if (slash >= 0 && storage instanceof FileSessionStorage) files = await dedupeRealPaths(files);
+	if (storage instanceof FileSessionStorage && (slash >= 0 || preferredFile || onFailure)) {
+		files = await dedupeRealPaths(files, preferredFile);
+	}
 	return statNewestFirst(files, storage, false, onFailure);
 }
 
@@ -1945,6 +1952,8 @@ export interface SessionsModifiedSinceQuery {
 	sessionDir?: string;
 	/** Root holding one directory per project. Default: {@link getSessionsDir}. */
 	sessionsRoot?: string;
+	/** Preserve this spelling when multiple names resolve to the active journal. */
+	currentSessionFile?: string;
 }
 
 /**
@@ -1958,8 +1967,14 @@ export async function listSessionsModifiedSince(
 ): Promise<SessionInfo[]> {
 	const storage = new FileSessionStorage();
 	const stated = query.sessionDir
-		? await newestSessionFiles(query.sessionDir, "*.jsonl", storage, onFailure)
-		: await newestSessionFiles(query.sessionsRoot ?? getSessionsDir(), "*/*.jsonl", storage, onFailure);
+		? await newestSessionFiles(query.sessionDir, "*.jsonl", storage, onFailure, query.currentSessionFile)
+		: await newestSessionFiles(
+				query.sessionsRoot ?? getSessionsDir(),
+				"*/*.jsonl",
+				storage,
+				onFailure,
+				query.currentSessionFile,
+			);
 	const files: string[] = [];
 	for (const { file, stat } of stated) {
 		if (stat.mtimeMs < query.modifiedSinceMs) break;

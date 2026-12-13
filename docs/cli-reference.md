@@ -460,19 +460,22 @@ omp session lease [--json] -- <session-id>...
 - Probing never takes a session lease; valid probes exit 0 even when no IDs are held.
 - Invalid arguments exit 1 with a usage error on stderr.
 
-### Configured Child prompt inspection
+### Main and configured Child prompt inspection
 
 `omp system-prompt inspect --subagent <name> --json` previews a configured fresh top-level Child.
 The preview follows the configured Task result mode, including schema and `yield` availability.
+Structured mode alone does not enable `yield` without an output schema.
 Plain-text result mode does not advertise `yield` or apply the agent's structured output schema.
 Invocation-only state remains outside this configured preview.
 
 `omp system-prompt inspect --provider --json` also emits `tools`, the rendered provider tool names and descriptions.
 Operators use it to verify that profile-selected tool prompt overrides reach the provider request.
 
-Main inspection previews the headless print, RPC, and SDK Main by default.
-`omp system-prompt inspect --ui` previews the interactive TUI Main instead: it adds `ask`, `cfg://`, terminal rendering guidance, and `textColors`.
-It never starts LSP servers or changes MCP discovery or model fallback, and it is rejected together with `--subagent`.
+Main inspection defaults to print mode, without personality or interactive chrome.
+Use `omp system-prompt inspect --rpc` for the headless RPC or default SDK prompt.
+Use `omp system-prompt inspect --ui` for the interactive TUI prompt with `ask`, `cfg://`, terminal guidance and `textColors`.
+This preview does not start LSP servers or change MCP discovery or model fallback.
+Choose at most one of `--rpc`, `--ui` and `--subagent <name>`.
 
 Invalid flag combinations, a missing `--cwd`, and unknown or disabled `--subagent` names print `error: <message>` and the usage line to stderr and exit 1.
 
