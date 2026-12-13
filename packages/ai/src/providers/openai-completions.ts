@@ -2596,7 +2596,7 @@ function buildParams(
 	applyOpenAIExtraBody(params, compat.extraBody, {
 		dropThinkingWhenReasoningEffort: compat.dropThinkingWhenReasoningEffort,
 	});
-	if (isVibeAttribution(compat)) applyVibeMetadata(params, messages, options);
+	if (isVibeAttribution(compat)) applyVibeMetadata(params, context.messages, options);
 	applyOpenAIChatCompletionsPromptCachePolicy(params, model, options);
 
 	return {

@@ -31,6 +31,9 @@ It is available only to the top-level session (`taskDepth` 0); subagents never r
 - Only visible user and Assistant text is indexed.
   Tool calls, tool results, thinking, hidden synthetic inputs, and the active session are excluded.
 - File-command invocations match their typed text, not their hidden expansion.
+- Visible skill invocations and collaboration prompts match user text without expanded skill instructions.
+- Symlinks to the same journal count once in either scope.
+- Search stops when it cannot check a discovered active journal for copies shared with continuations.
 - Results name the session, timestamp, role, title, and a bounded excerpt around the match.
 - Coverage diagnostics report unreadable sessions and malformed records instead of silently skipping them.
 - A complete zero-match result proves only lexical absence within the selected window and scope.

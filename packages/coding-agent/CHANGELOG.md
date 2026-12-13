@@ -148,6 +148,24 @@
 ### Removed
 
 - Removed the `out://` mid-turn reply channel and its `out.enabled` setting. The agent now replies in its final message.
+### Changed
+
+- `system-prompt inspect` now previews print mode by default.
+  Use `--rpc` for the headless RPC or SDK prompt.
+
+### Fixed
+
+- Routines stop on cancellation or incomplete steps and release queued follow-ups only after success.
+- Routine names cannot shadow prompt templates.
+- User skill and collaboration prompts respect the routine lock.
+- `runCommands: false` prevents routine execution.
+- Interrupted routine steps no longer restore expanded instructions as editor drafts.
+- Additional workspace roots no longer reintroduce user instructions replaced by `--agents-file`.
+- Child prompt previews advertise `yield` only for schema-bound results.
+- Conversation search excludes aliases and refuses unsafe results when the active journal cannot be checked.
+- Search and `/rename` include visible skill invocations and collaboration prompts without expanded skill bodies.
+- `/rename` excludes fenced code even in messages with little or no prose.
+- `secrets` and `ps` error hints name the executable you launched.
 
 ## [19.6.0] - 2026-12-12
 
