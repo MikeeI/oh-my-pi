@@ -44,7 +44,7 @@ describe("CommandController rename", () => {
 		await new CommandController(ctx).handleRenameCommand("Generated title", true);
 
 		expect(setSessionName).toHaveBeenCalledWith("Generated title", "auto", "rename");
-		expect(showStatus).toHaveBeenCalledWith('Session renamed to "Generated title".');
+		expect(showStatus).toHaveBeenCalledWith('Session renamed to "Generated title".', { kind: "state" });
 		expect(showError).not.toHaveBeenCalled();
 	});
 });
