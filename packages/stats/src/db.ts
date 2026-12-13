@@ -55,14 +55,11 @@ const ZERO_USAGE_COST: UsageCost = {
  *   - `xai-oauth` bills through the SuperGrok subscription, so ingestion
  *     deliberately records no per-request price;
  *   - `cost_unpriced = 1`, set by `insertMessageStats` when `resolveStoredCost`
- *     refuses to price a scheduled (time-based) card whose entry carried no
- *     recoverable request timestamp — the epoch would silently become the
- *     tariff. Such a row keeps its real tokens and its zero until a re-parse
- *     recovers the time.
+ *     has neither a recorded price nor a catalog card, or cannot select a
+ *     scheduled tariff without a timestamp. Never infer the tariff from the
+ *     epoch sentinel. Re-parsing can recover missing pricing information.
  *
- * Nothing else sets the marker: an explicit recorded zero, a free flat card,
- * and a model with no catalog card at all keep `cost_unpriced = 0` even at the
- * parser's timestamp sentinel, because their zero is a real price.
+ * A recorded zero or a free flat card is evidence of a real zero price.
  * `prefix` qualifies the columns for queries that alias `messages`.
  */
 export function unpricedRequestSql(prefix = ""): string {
@@ -121,11 +118,9 @@ const TOOL_CALLS_BACKFILL_KEY = "tool_calls_v3";
 // reach the inclusive 200K tier. A one-time full re-parse repairs them through
 // the cost-refreshing UPSERT in `insertMessageStats`.
 const COST_REINGEST_BACKFILL_KEY = "messages_cost_reingest_v1";
-// The absence-aware `resolveStoredCost` and the `cost_unpriced` marker only
-// reach already-ingested rows through a re-parse, and the reingest sentinel
-// above is already spent for them — without this one, every historical row
-// keeps `cost_unpriced = 0` and unknown scheduled spend reports as free.
-const COST_UNPRICED_BACKFILL_KEY = "messages_cost_unpriced_v1";
+// Only the original journal distinguishes absent pricing from a recorded zero.
+// v1 repaired scheduled spend but left requests without a catalog card looking free.
+const COST_UNPRICED_BACKFILL_KEY = "messages_cost_unpriced_v2";
 // Rows predating the `cost_no_cache_input` column are NULL; ingest always
 // writes a value, so one pass settles the column for good.
 const NO_CACHE_INPUT_BACKFILL_KEY = "cost_no_cache_input_v1";
@@ -680,7 +675,8 @@ function getCatalogCost(provider: string, modelId: string): ModelCost | null {
 		}
 	}
 
-	return null;
+	// A zero-rate card is still a known price when no paid peer took precedence.
+	return primaryCost;
 }
 
 /** Whether the catalog prices this model on a time-based (scheduled) card. */
@@ -734,9 +730,8 @@ function hasRequestTimestamp(timestamp: number): boolean {
 interface ResolvedCost {
 	cost: UsageCost;
 	/**
-	 * The stored zero is unknown spend rather than a price: a scheduled card
-	 * with no recoverable request timestamp to select a tariff from. Persisted
-	 * as `cost_unpriced` so the aggregates do not have to infer it.
+	 * No usable price. Persist this distinction as `cost_unpriced` because
+	 * the non-null cost columns alone cannot distinguish it from free usage.
 	 */
 	unpriced: boolean;
 }
@@ -747,8 +742,13 @@ function resolveStoredCost(stats: MessageStatsInput): ResolvedCost {
 	// `total`). The messages table declares every cost_* column as REAL NOT NULL,
 	// so any missing field must be normalised here before binding into SQLite.
 	const raw: Partial<UsageCost> | undefined = stats.usage.cost;
-	const storedCost = raw ? normalizeUsageCost(raw) : undefined;
+	const storedCost =
+		raw &&
+		(Number.isFinite(raw.total) || [raw.input, raw.output, raw.cacheRead, raw.cacheWrite].some(Number.isFinite))
+			? normalizeUsageCost(raw)
+			: undefined;
 	const catalogCost = getCatalogCost(stats.provider, stats.model);
+	if (!catalogCost) return { cost: storedCost ?? ZERO_USAGE_COST, unpriced: !storedCost };
 
 	// Recurring-tariff prices are frozen per request, including explicitly free
 	// usage. Preserve legacy zero-cost subscription correction for other models;
