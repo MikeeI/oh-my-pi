@@ -305,7 +305,9 @@ describe("input controller — bare slash commands opt-in", () => {
 
 		await t.submit("review-all");
 		expect(runRoutineInvocation).not.toHaveBeenCalled();
-		expect(t.ctx.showStatus).toHaveBeenCalledWith(expect.stringContaining("Enter again to run /review-all"));
+		expect(t.ctx.showStatus).toHaveBeenCalledWith(expect.stringContaining("Enter again to run /review-all"), {
+			kind: "hint",
+		});
 
 		await t.submit("review-all");
 		expect(runRoutineInvocation).toHaveBeenCalledWith("/review-all", { onProgress: expect.any(Function) });
