@@ -556,7 +556,9 @@ export function withoutAgentsMd<T extends { path: string }>(files: T[]): T[] {
  * Returns {path, content, depth} entries for all discovered context files.
  * Files are sorted by depth (descending) so files closer to cwd appear last/more prominent.
  */
-export async function loadProjectContextFiles(options: LoadContextFilesOptions = {}): Promise<ContextFileEntry[]> {
+export async function loadProjectContextFiles(
+	options: LoadContextFilesOptions & { projectOnly?: boolean } = {},
+): Promise<ContextFileEntry[]> {
 	const resolvedCwd = options.cwd ?? getProjectDir();
 
 	const result = await loadCapability(contextFileCapability.id, {
@@ -564,7 +566,9 @@ export async function loadProjectContextFiles(options: LoadContextFilesOptions =
 		disabledExtensions: options.disabledExtensions,
 	});
 	const contextFiles: ContextFileEntry[] = (result.items as ContextFile[])
-		.filter(contextFile => options.userAgentsFile === undefined || contextFile.level !== "user")
+		.filter(
+			contextFile => contextFile.level !== "user" || (!options.projectOnly && options.userAgentsFile === undefined),
+		)
 		.map(contextFile => ({
 			path: contextFile.path,
 			content: contextFile.content,
@@ -1253,11 +1257,11 @@ export async function buildSystemPrompt(options: BuildSystemPromptOptions = {}):
 		const primary = providedContextFiles
 			? providedContextFiles
 			: await logger.time("loadProjectContextFiles", loadProjectContextFiles, { cwd: resolvedCwd });
-		// Also discover context files (AGENTS.md, rules, etc.) for each additional workspace root.
+		// Only the primary root owns user context, including a process-scoped --agents-file replacement.
 		const additionalRoots = additionalWorkspaceRoots.filter(d => path.resolve(d) !== path.resolve(resolvedCwd));
 		if (additionalRoots.length === 0 || noContextFiles) return excludeAgentsMd ? withoutAgentsMd(primary) : primary;
 		const extra = await Promise.all(
-			additionalRoots.map(root => loadProjectContextFiles({ cwd: root }).catch(() => [])),
+			additionalRoots.map(root => loadProjectContextFiles({ cwd: root, projectOnly: true }).catch(() => [])),
 		);
 		// Excluded AGENTS content must not make an allowed context file look redundant.
 		const merged = [...primary, ...extra.flat()];

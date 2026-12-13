@@ -19,7 +19,7 @@ import { type CreateAgentSessionResult, createAgentSession, discoverAuthStorage,
 import { SessionManager } from "../session/session-manager";
 import { type BuildSystemPromptResult, type DynamicPromptPart, PROVIDER_CALL_PROMPT_SOURCE } from "../system-prompt";
 import { discoverAgents, getAgent } from "../task/discovery";
-import { createSubagentSettings } from "../task/executor";
+import { createSubagentSettings, usesYield } from "../task/executor";
 import { resolveSubagentCapabilities } from "../task/subagent-runtime-config";
 import { createSubagentSystemPromptTransform, resolveSubagentSystemPrompt } from "../task/subagent-system-prompt";
 import {
@@ -624,12 +624,14 @@ export async function inspectSystemPrompt(
 		firstMessage?: string;
 		modelPattern?: string;
 		codexWireHash?: boolean;
-		/** Preview the interactive TUI Main prompt instead of the headless print/RPC/SDK Main. */
-		ui?: boolean;
+		/** The CLI defaults to print, whose prompt omits interactive chrome and personality. */
+		mode?: "print" | "rpc" | "ui";
 	} = {},
 ): Promise<SystemPromptInspection> {
 	setProjectDir(cwd);
 	const firstMessage = overrides.firstMessage;
+	const mode = overrides.mode ?? "print";
+	const ui = mode === "ui";
 	const systemPromptOptions = await buildDiscoveredSystemPromptOptions({
 		cwd,
 		systemPromptTemplateSource: overrides.systemPromptTemplateSource,
@@ -649,10 +651,11 @@ export async function inspectSystemPrompt(
 			// model fallback, all of which would distort an offline inspection. Enable only the
 			// prompt-shaping inputs the interactive TUI sets (see main.ts session options).
 			hasUI: false,
-			interactivePrompts: overrides.ui === true,
-			settingsApproval: overrides.ui === true,
-			tuiTranscript: overrides.ui === true,
-			uiPromptPreview: overrides.ui === true,
+			printMode: mode === "print",
+			interactivePrompts: ui,
+			settingsApproval: ui,
+			tuiTranscript: ui,
+			uiPromptPreview: ui,
 			sessionManager: SessionManager.inMemory(cwd),
 			...systemPromptOptions,
 			userAgentsFile: overrides.userAgentsFile,
@@ -735,8 +738,8 @@ export async function inspectSubagentSystemPrompt(cwd: string, rawName: string):
 		activeModelPattern: defaultModelPattern,
 		fallbackModelPattern: defaultModelPattern,
 	});
-	const structured = cfgTaskStructured.get(settings) || agent.structured === true;
-	const outputSchema = structured ? agent.output : undefined;
+	const outputSchema = cfgTaskStructured.get(settings) || agent.structured === true ? agent.output : undefined;
+	const structured = usesYield(outputSchema);
 	const capabilities = resolveSubagentCapabilities(agent, subagentSettings, { structured });
 	const subagentPrompt = await resolveSubagentSystemPrompt(cwd);
 	const subagentPromptTransform = createSubagentSystemPromptTransform(subagentPrompt, {
@@ -848,13 +851,13 @@ export default class SystemPrompt extends Command {
 			description: "Preview the actual first provider request after runtime message injection",
 		}),
 		json: Flags.boolean({ description: "Output JSON" }),
-		ui: Flags.boolean({
-			description: "Inspect the interactive TUI Main prompt instead of the headless print/RPC/SDK Main",
-		}),
+		ui: Flags.boolean({ description: "Inspect interactive TUI Main instead of print mode" }),
+		rpc: Flags.boolean({ description: "Inspect headless RPC/SDK Main instead of print mode" }),
 	};
 
 	static examples = [
 		`# Inspect provider-facing blocks\n  ${APP_DISPLAY_NAME} system-prompt inspect`,
+		`# Inspect the headless RPC/SDK prompt\n  ${APP_DISPLAY_NAME} system-prompt inspect --rpc`,
 		`# Inspect dynamic prompt parts\n  ${APP_DISPLAY_NAME} system-prompt inspect --dynamic-parts`,
 		`# Inspect dynamic prompt parts as JSON\n  ${APP_DISPLAY_NAME} system-prompt inspect --dynamic-parts --json`,
 		`# Inspect token shares by prompt source and provider tool\n  ${APP_DISPLAY_NAME} system-prompt inspect --breakdown --json`,
@@ -890,16 +893,18 @@ export default class SystemPrompt extends Command {
 		if (selectedModes > 1) {
 			throw new CliUsageError("Use only one of --provider, --dynamic-parts, --breakdown, or --codex-wire-hash");
 		}
+		if (flags.ui && flags.rpc) throw new CliUsageError("Use only one of --ui or --rpc");
 		if (
 			flags.subagent !== undefined &&
 			(flags["system-template"] !== undefined ||
 				flags["agents-file"] !== undefined ||
 				flags.model !== undefined ||
 				flags["codex-wire-hash"] ||
+				flags.rpc ||
 				flags.ui)
 		) {
 			throw new CliUsageError(
-				"--system-template, --agents-file, --model, --codex-wire-hash, and --ui apply only to main inspection",
+				"--system-template, --agents-file, --model, --codex-wire-hash, --rpc, and --ui apply only to main inspection",
 			);
 		}
 		if (flags.subagent !== undefined && flags["first-message"] !== undefined) {
@@ -921,7 +926,7 @@ export default class SystemPrompt extends Command {
 						firstMessage: flags["first-message"],
 						modelPattern: flags.model,
 						codexWireHash: flags["codex-wire-hash"],
-						ui: flags.ui,
+						mode: flags.ui ? "ui" : flags.rpc ? "rpc" : undefined,
 					})
 				: await inspectSubagentSystemPrompt(cwd, flags.subagent);
 		const mode = flags["codex-wire-hash"]

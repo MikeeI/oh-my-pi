@@ -1,12 +1,12 @@
 import { emitKeypressEvents, type Key } from "node:readline";
 import { Args, CliUsageError, Command, Flags } from "@oh-my-pi/pi-utils/cli";
+import { APP_DISPLAY_NAME } from "../app-version";
 import { secretsHelp } from "../cli/command-help";
 import { isUnsafeSecretName } from "../secrets/detect";
 import { normalizeSecretId } from "../secrets/id";
 import { SecretStoreError, UserSecretStore } from "../secrets/store";
 
-const USAGE =
-	"Use `omp secrets [list]`, `omp secrets add <name> [--stdin]`, `omp secrets rm <name>`, or `omp secrets rename <old> <new>`. Secret values are never accepted as arguments.";
+const USAGE = `Use \`${APP_DISPLAY_NAME} secrets [list]\`, \`${APP_DISPLAY_NAME} secrets add <name> [--stdin]\`, \`${APP_DISPLAY_NAME} secrets rm <name>\`, or \`${APP_DISPLAY_NAME} secrets rename <old> <new>\`. Secret values are never accepted as arguments.`;
 const UNENCRYPTED_NOTICE = "storage: agent.db (OS keychain unavailable)";
 
 async function readMaskedSecret(): Promise<string> {

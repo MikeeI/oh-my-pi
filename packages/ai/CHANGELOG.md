@@ -7,6 +7,9 @@
 ### Fixed
 
 - Fixed transient errors marked with `x-should-retry: false` so they skip retries on the same model and proceed directly to the fallback chain, or end the turn if no fallback is available ([#22735](https://github.com/can1357/oh-my-pi/issues/22735)).
+### Fixed
+
+- Repeated identical prompts now receive distinct Mistral Vibe turn IDs without changing IDs during tool continuations.
 
 ## [19.6.0] - 2026-12-12
 

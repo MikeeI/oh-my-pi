@@ -11,6 +11,7 @@ import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import { isSessionSettled } from "@oh-my-pi/pi-coding-agent/session/session-settle";
 import { TempDir } from "@oh-my-pi/pi-utils";
+import { createAssistantMessage } from "./helpers/agent-session-setup";
 
 const routine: Routine = {
 	name: "review-all",
@@ -62,12 +63,19 @@ describe("AgentSession routine lock", () => {
 		vi.spyOn(agent, "prompt").mockImplementation(async () => {
 			promptStarted.resolve();
 			await releasePrompt.promise;
+			agent.appendMessage(createAssistantMessage("Step complete"));
 		});
 
 		const routineRun = session.runRoutineInvocation("/review-all");
 		await promptStarted.promise;
 
 		await expect(session.followUp("external follow-up")).rejects.toThrow("A routine is running");
+		await expect(
+			session.promptCustomMessage(
+				{ customType: "collab-prompt", content: "peer input", attribution: "user", display: true },
+				{ streamingBehavior: "steer" },
+			),
+		).rejects.toThrow("A routine is running");
 
 		releasePrompt.resolve();
 		await expect(routineRun).resolves.toBe(true);
@@ -99,7 +107,9 @@ describe("AgentSession routine lock", () => {
 			modelRegistry,
 			routines: [routine],
 		});
-		vi.spyOn(agent, "prompt").mockResolvedValue(undefined);
+		vi.spyOn(agent, "prompt").mockImplementation(async () => {
+			agent.appendMessage(createAssistantMessage("Step complete"));
+		});
 		const progressStarted = Promise.withResolvers<void>();
 		const releaseProgress = Promise.withResolvers<void>();
 		const sourceFile = session.sessionFile;
@@ -123,15 +133,20 @@ describe("AgentSession routine lock", () => {
 		expect(isSessionSettled(session)).toBe(true);
 	});
 
-	it.each(["error", "cancelled"] as const)("does not complete after a terminal %s", async outcome => {
+	it.each(["error", "length", "cancelled"] as const)("does not complete after a terminal %s", async outcome => {
 		tempDir = TempDir.createSync("pi-routine-outcome-");
 		authStorage = await AuthStorage.create(path.join(tempDir.path(), "testauth.db"));
 		const lastStepStarted = Promise.withResolvers<void>();
 		const releaseLastStep = Promise.withResolvers<void>();
 		const mock = createMockModel({
 			responses:
-				outcome === "error"
-					? [{ stopReason: "error", errorMessage: "Routine provider failure" }, { content: ["Must not run"] }]
+				outcome !== "cancelled"
+					? [
+							outcome === "error"
+								? { stopReason: "error", errorMessage: "Routine provider failure" }
+								: { stopReason: "length", content: ["Partial work, incomplete because"] },
+							{ content: ["Must not run"] },
+						]
 					: [
 							{ content: ["First step done"] },
 							async () => {
@@ -179,14 +194,19 @@ describe("AgentSession routine lock", () => {
 		}
 		expect(await settled).toBeInstanceOf(Error);
 		expect(await settled).toMatchObject({
-			message: outcome === "error" ? "Routine provider failure" : "Routine cancelled",
+			message:
+				outcome === "length"
+					? expect.stringContaining("length")
+					: outcome === "error"
+						? "Routine provider failure"
+						: "Routine cancelled",
 		});
 		expect(progress.at(-1)).toMatchObject({
-			status: outcome === "error" ? "failed" : "cancelled",
-			index: outcome === "error" ? 1 : 2,
+			status: outcome === "cancelled" ? "cancelled" : "failed",
+			index: outcome === "cancelled" ? 2 : 1,
 		});
 		expect(progress.some(update => update.status === "complete")).toBe(false);
-		expect(mock.calls).toHaveLength(outcome === "error" ? 1 : 2);
+		expect(mock.calls).toHaveLength(outcome === "cancelled" ? 2 : 1);
 	});
 
 	it("restores rejected user drafts without exposing an internal routine step as a draft", async () => {
