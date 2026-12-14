@@ -333,11 +333,10 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `packages/agent/src/agent.ts#prepareModelCall` exposes non-dispatching configured preview preparation.
 - Owner: `packages/agent/src/types.ts#AgentLoopConfig` marks preview-only provider transforms.
 - Owner: `src/sdk.ts` restores preview reminders in a disposable injector with a read-only journal view.
-- Owner: `src/sdk.ts` applies Main and Settings stream-option decoration before offline capture and real dispatch.
-- Coverage: upstream v18.22.1 adds `omitDemotedReasoning` to Main stream options.
-- Required action: set it in the shared Main stream options before offline capture, so previews match dispatch.
-- Coverage: upstream v19.6.0 projects `persistent` effort controls onto Main requests through `src/session/persistent-thinking.ts#PersistentThinking.transform`.
-- Required action: apply that projection before offline capture, so first-message previews and wire hashes carry the dispatched controls.
+- Owner: upstream `src/session/agent-session.ts#AgentSession.prepareConversationRequest` shapes Main request options and context.
+  It covers the prompt cache key, reasoning policy including `omitDemotedReasoning`, and the `persistent` effort projection.
+- Owner: `src/sdk.ts` routes offline capture through that owner, so first-message previews and wire hashes carry the dispatched controls.
+- Implementation constraint: capture skips task-sibling cache-key promotion, fallback-credit redemption, dispatch, and cache warming.
 - Owner: `src/sdk.ts#CreateAgentSessionOptions.uiPromptPreview` renders `hasUI`-gated Main prompt inputs without UI runtime behavior.
 - Implementation constraint: inspection keeps `hasUI` false because it also drives LSP warmup, MCP deferral, and model fallback.
 - Owner: `src/sdk.ts#createAgentSessionScoped` suppresses provider connection prewarming for offline capture.
