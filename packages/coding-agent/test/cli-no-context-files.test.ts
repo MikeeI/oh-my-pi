@@ -148,7 +148,7 @@ describe("--no-context-files", () => {
 		try {
 			expect(explicit.systemPrompt.join("\n")).toContain(EXPLICIT_MARKER);
 			expect(await subagentPrompt(explicit)).not.toContain(EXPLICIT_MARKER);
-			await explicit.refreshBaseSystemPrompt();
+			await explicit.forceHeadFold();
 			expect(explicit.systemPrompt.join("\n")).toContain(EXPLICIT_MARKER);
 			expect(await subagentPrompt(explicit)).not.toContain(EXPLICIT_MARKER);
 		} finally {

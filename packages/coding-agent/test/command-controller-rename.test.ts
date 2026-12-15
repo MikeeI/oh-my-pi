@@ -11,10 +11,8 @@ function createContext() {
 	});
 	const showStatus = vi.fn();
 	const showError = vi.fn();
-	const ctx = {
-		session: {
-			titleGenerationSignal: new AbortController().signal,
-		},
+	const session = {
+		titleGenerationSignal: new AbortController().signal,
 		sessionManager: {
 			get titleRevision() {
 				return titleRevision;
@@ -26,6 +24,11 @@ function createContext() {
 			},
 			getSessionName: () => sessionName,
 		},
+	};
+	const ctx = {
+		session,
+		viewSession: session,
+		commandSession: () => session,
 		settings: {},
 		showStatus,
 		showError,
