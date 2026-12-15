@@ -199,7 +199,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 ### `MOMP-TOOL-PROMPT-OVERRIDES` — Profile-scoped tool guidance
 
 - Disposition: `MOMP-EIGEN`.
-- Contract: `prompts/tools/read.md`, `bash.md`, `task.md`, `lsp.md`, `eval.md`, `web-search.md`, and `glob.md` under the active user agent directory override their bundled tool descriptions.
+- Contract: `prompts/tools/read.md`, `bash.md`, `task.md`, `lsp.md`, `eval.md`, `web-search.md`, `glob.md`, and `todo.md` under the active user agent directory override their bundled tool descriptions.
 - Contract: `eval-agents.md` overrides Eval agent guidance in both inline and `help://eval/agents` views.
 - Contract: `replace.md` and `sloppy.md` override only their matching Edit descriptions, not schemas or grammars.
 - Contract: `security-scan.md` and `reflect.md` override their tools' descriptions.
@@ -212,6 +212,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `src/prompts/tool-prompt-source.ts` owns profile-scoped discovery, fallback, and file validation.
 - Owner: `src/tools/read.ts#ReadTool`, `src/tools/bash.ts#BashTool`, `src/task/index.ts#TaskTool`, `src/lsp/tool.ts#LspTool`, `src/tools/eval.ts#EvalTool`, and `src/web/search/index.ts#WebSearchTool` render their selected sources.
 - Owner: `src/tools/glob.ts#GlobTool` renders the selected Glob prompt.
+- Owner: `src/tools/todo.ts#TodoTool` renders the selected Todo prompt.
 - Owner: upstream `src/tools/eval-doc-topics.ts#getEvalDocTopics` selects and renders profile-scoped agent-topic guidance.
 - Coverage: upstream v19.1.0 replaces `xd://` devices with bash tool commands and serves Eval doc topics to sessions without Eval from `src/internal-urls/help-protocol.ts`.
 - Required action: pass the session's `agentDir` from both the Eval tool and the `help://eval/<topic>` fallback.
