@@ -1154,7 +1154,7 @@ export class Agent {
 	async prepareModelCall(messages: AgentMessage[], systemPrompt: string[]): Promise<PreparedProviderCall> {
 		const model = this.#state.model;
 		if (!model) throw new Error("No active model on agent");
-		// Append-only synchronization, sent-definition recording, and turn hooks belong only to a real dispatch.
+		// Sent-definition recording, dispatch callbacks, and turn hooks belong only to a real dispatch.
 		// A disposable definition record still declares standby tools the way the first real request does.
 		return prepareProviderCall(
 			{
@@ -1171,8 +1171,10 @@ export class Agent {
 				transformProviderContext: this.#transformProviderContext
 					? (context, model, signal) => this.#transformProviderContext!(context, model, signal, true)
 					: undefined,
-				intentTracing: this.#intentTracing,
+				// Same head the main loop sends: the pinned wire tools for this model, and their intent field.
+				intentTracing: this.#wireTools?.intentTracing === true || this.#intentTracing,
 				pruneToolDescriptions: this.#pruneToolDescriptions,
+				getWireTools: requested => this.#wireToolsFor(requested),
 				dialect: this.#dialect,
 				getDialect: this.#dialectResolver,
 			},
