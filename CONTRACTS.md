@@ -182,6 +182,9 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: overrides never persist into settings, session headers, resume, continue, or fresh Children.
 - Contract: arbitrary `--agents-file` filenames remain semantically typed as AGENTS context.
 - Contract: override changes invalidate inherited provider prompt-cache affinity.
+- Coverage: upstream v19.7.0 keeps a fork's parent prompt-cache key until its committed head diverges.
+- Required action: keep the CLI and SDK override cases that never pre-pin parent affinity beside upstream's divergence cases.
+- Proof: override and divergence cases in `test/session-fork-prompt-cache-key.test.ts`.
 - Owner: `src/cli/args.ts` and `src/cli/flag-tables.ts` own CLI parsing.
 - Owner: `src/system-prompt.ts` owns strict path resolution and context replacement.
 - Owner: `src/main.ts` and `src/sdk.ts` own process/session propagation.
@@ -275,6 +278,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Required action: pass that profile's agent directory to cold-revive discovery without changing persisted prompt bytes.
 - Owner: `src/modes/agents-hub-deps.ts#createAgentsHubDeps` uses its Settings profile for discovery and save refresh.
 - Owner: TUI `src/slash-commands/builtin-marketplace.ts#reloadTuiPluginState` and ACP/RPC reload refresh that profile.
+- Coverage: upstream v19.7.0 wraps ACP command re-advertisement in `#trackCommandDelivery` so turn updates precede the prompt response.
+- Required action: run the profile-scoped reload inside that delivery owner.
 - Owner: `src/task/command-templates.ts` and `src/session/model-mentions.ts` render init and tagged-model templates.
 - Owner: `src/session/agent-session.ts` passes its configuration directory to the tagged-model template owner.
 - Owner: `src/task/index.ts#refreshAgentDiscovery` publishes profile-keyed snapshots to live Task descriptions.
@@ -308,6 +313,10 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: dynamic parts attribute the complete inline tool-command catalog, its inlined `--help` usage, and mounted MCP command guidance.
 - Contract: Main previews declare upstream standby tools exactly as the first real request does.
 - Owner: `packages/agent/src/agent.ts#prepareModelCall` supplies standby tools through a disposable `SentToolDefinitions` record.
+- Coverage: upstream v19.7.0 pins a committed head per model; `SessionTools.#commitHead` is its only writer and `Agent#wireTools` holds its tool half.
+- Owner: `src/session/session-tools.ts#SessionTools.#commitHead` records the structured build of each rendered head for `AgentSession#getSystemPromptResult`.
+- Implementation constraint: restored, adopted, and memory-promoted heads expose their prompt bytes without stale dynamic parts.
+- Owner: `packages/agent/src/agent.ts#prepareModelCall` previews through the pinned wire tools and their intent field, like the main loop.
 - Contract: `--first-message <text>` is Main-only and requires `--breakdown` or `--codex-wire-hash`.
 - Contract: first-message inspection captures the final request after runtime message injection.
 - Contract: offline capture includes non-consuming SDK option decoration without redeeming fallback credits.
@@ -643,6 +652,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream already generates blank rename titles from conversation context through session-owned inference.
 - Required action: retain only rename, argument-completion, and icon-policy deltas at current upstream command seams.
 - Required action: keep one session-owned rename generation path without an unused alternate transcript-inference closure.
+- Coverage: upstream v19.7.0 runs subagent-view slash commands through `InteractiveModeContext#commandSession`.
+- Required action: keep the generated-title flag on `CommandController#handleRenameCommand` at that session owner.
 - Proof: `test/title-generator.test.ts`.
 - Proof: `test/command-controller-rename.test.ts`.
 - Proof: rename cases in `test/acp-builtins.test.ts` and `test/slash-commands/rename.test.ts`.
@@ -899,7 +910,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: stale-default rejection in `test/cli-provider-model-deferral.test.ts`.
 - Proof: cold built-in discovery, unresolved-default rejection, and fallback effort in `test/sdk-model-selection.test.ts`.
 - Proof: scoped rejection in the path-scoped `enabledModels` case of `test/sdk-model-selection.test.ts` (upstream v19.3.0 moved it there from `repro-issue-1022-disabled-default-model.test.ts`).
-- Proof: configured endpoint discovery in `test/sdk-default-role-discovery-config-provider.test.ts`.
+- Proof: configured endpoint discovery in the `#6162` case of upstream `test/sdk-deferred-role-discovery.test.ts`.
 
 ### `MOMP-MISTRAL-USAGE` — Mistral Vibe budget reporting
 
@@ -1101,12 +1112,13 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: disabled rendering, inline code, hex swatches, and block HTML remain unchanged.
 - Contract: Main UI sessions expose `textColors` to templates from the effective setting.
 - Contract: headless and Child sessions never advertise terminal color guidance.
-- Contract: live setting changes rebuild the Main prompt and Markdown presentation through existing owners.
+- Contract: live setting changes reach the Main prompt through the upstream head refresh and rebuild Markdown presentation through existing owners.
+- Coverage: upstream v19.7.0 drops `cfgSystemPromptInputs`; `src/sdk.ts`'s `settings.onAnyEffectiveChange` proposes a head refresh that folds when allowed and is held while the prompt cache is warm.
 - Owner: upstream `packages/tui/src/text/markdown/inline.ts#renderInline` owns span scopes and restoration.
 - Owner: upstream `packages/tui/src/text/markdown/look.ts#setMarkdownLook` carries the host setting; `render.ts#withHostLook` applies it.
 - Owner: MOMP adds `src/modes/settings.ts#cfgTuiTextColors` at the upstream settings owner.
 - Owner: upstream `src/modes/interactive-mode.ts#syncTranscriptDisplaySettings` owns initial and live rendering configuration.
-- Owner: `src/system-prompt.ts` and `src/sdk.ts` own render inputs and session-scoped prompt rebuilds.
+- Owner: `src/system-prompt.ts` and `src/sdk.ts` own the `textColors` render input; upstream owns prompt rebuild scheduling.
 - Owner: project-settings `SYSTEM.template.md` owns guidance inside `{% if textColors %}`.
 - Reason: upstream treats `<span>` as zero-width structure and has no opt-in foreground-span or model-guidance contract.
 - Coverage: upstream v19.4.9 `printMode` sets `interactiveChrome` and drops LaTeX/color and personality guidance from print runs.
