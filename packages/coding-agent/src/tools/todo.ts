@@ -14,6 +14,7 @@ import { isRecord, prompt } from "@oh-my-pi/pi-utils";
 import { earlierCalls, everyCall, type FileTouchingTool } from "./earlier-calls";
 
 import todoDescription from "../prompts/tools/todo.md" with { type: "text" };
+import { resolveUserToolPromptSource } from "../prompts/tool-prompt-source";
 import type { ToolSession } from "../sdk";
 import type { SessionEntry } from "../session/session-entries";
 
@@ -823,7 +824,13 @@ export class TodoTool implements AgentTool<typeof todoSchema, TodoToolDetails>, 
 
 	readonly loadMode = "discoverable";
 	constructor(private readonly session: ToolSession) {
-		this.description = prompt.render(todoDescription);
+		this.description = prompt.render(
+			resolveUserToolPromptSource({
+				agentDir: session.settings.getAgentDir(),
+				toolName: this.name,
+				bundledSource: todoDescription,
+			}),
+		);
 	}
 
 	async execute(
