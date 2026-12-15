@@ -15,6 +15,7 @@ import { SecurityScanTool } from "@oh-my-pi/pi-coding-agent/tools/security-scan"
 import { TaskTool } from "@oh-my-pi/pi-coding-agent/task";
 import { LspTool } from "@oh-my-pi/pi-coding-agent/lsp/tool";
 import { WebSearchTool } from "@oh-my-pi/pi-coding-agent/web/search";
+import { TodoTool } from "@oh-my-pi/pi-coding-agent/tools/todo";
 import { TempDir } from "@oh-my-pi/pi-utils";
 import { createInMemoryAuthStorage } from "../helpers/agent-session-setup";
 
@@ -72,6 +73,14 @@ describe("profile-scoped tool prompts", () => {
 		const description = new BashTool(createSession()).description;
 
 		expect(description).toContain("In-process builtins, ahead of PATH");
+	});
+
+	it("renders a profile-scoped todo.md and falls back to the bundled Todo prompt when absent", async () => {
+		using tempDir = TempDir.createSync("omp-todo-prompt-");
+		await Bun.write(tempDir.join("prompts", "tools", "todo.md"), "CUSTOM_TODO");
+
+		expect(new TodoTool(createSession(tempDir.path())).description).toBe("CUSTOM_TODO");
+		expect(new TodoTool(createSession()).description).toContain("`todo` NEVER takes a turn of its own");
 	});
 
 	it("refreshes a memoized Glob override and rejects a selected source that becomes empty", async () => {
