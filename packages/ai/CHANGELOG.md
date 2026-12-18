@@ -25,6 +25,7 @@
 ### Added
 
 - Mistral Vibe attribution setups can use the local Mistral Vibe CLI OIDC login for `mistral`: completions, model discovery, and usage budgets authenticate with the session's ID token and tenant headers, refreshing through the Vibe token store without a second sign-in and showing both Vibe and API budgets.
+- A lent credential source hosted by an auth broker keeps its refreshes on the source even when the broker installs its own OAuth refresh hook.
 
 ## [19.8.1] - 2026-12-18
 
