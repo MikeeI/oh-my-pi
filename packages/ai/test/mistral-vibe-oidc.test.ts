@@ -3,6 +3,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { AuthStorage, type FetchImpl, SqliteAuthCredentialStore } from "@oh-my-pi/pi-ai";
+import { AuthBrokerClient, RemoteAuthCredentialStore, startAuthBroker } from "@oh-my-pi/pi-ai/auth-broker";
 import { TempDir } from "@oh-my-pi/pi-utils";
 import { mistralVibeOidcCredentialSource } from "../src/providers/mistral-vibe-oidc";
 import { getProviderDefinition } from "../src/registry/registry";
@@ -197,6 +198,58 @@ describe("mistral vibe OIDC credential source", () => {
 		expect(refreshed.credential).toMatchObject({ type: "oauth", access: freshToken });
 		const stored = JSON.parse(await fs.readFile(file, "utf8"));
 		expect(JSON.parse(stored.entries[ENTRY_KEY]).refresh_token).toBe("ory_rt_new");
+	});
+
+	it("refreshes the broker's lent login through the broker on a client that registers its own Vibe source", async () => {
+		const now = Math.floor(Date.now() / 1000);
+		const expiredToken = idToken("sub-1", now - 1);
+		const freshToken = idToken("sub-1", now + 900);
+		const { file } = await openStore({ idToken: expiredToken, refreshToken: "ory_rt_old" });
+		brokerTemp = await TempDir.create("vibe-broker-client-");
+		const store = await SqliteAuthCredentialStore.open(brokerTemp.join("agent.db"));
+		brokerStorage = new AuthStorage(store);
+		brokerStorage.credentials.setSource(
+			"mistral",
+			mistralVibeOidcCredentialSource((async () =>
+				Response.json({
+					access_token: "access-new",
+					id_token: freshToken,
+					refresh_token: "ory_rt_new",
+					expires_in: 2700,
+				})) as FetchImpl),
+		);
+		await brokerStorage.credentials.revalidate();
+		const token = "vibe-broker-client-bearer";
+		const handle = startAuthBroker({
+			storage: brokerStorage,
+			bind: "127.0.0.1:0",
+			bearerTokens: [token],
+			disableRefresher: true,
+		});
+		const client = new AuthBrokerClient({ url: handle.url, token });
+		const initial = await client.fetchSnapshot();
+		if (initial.status !== 200) throw new Error("expected broker snapshot");
+		const remote = new RemoteAuthCredentialStore({
+			client,
+			initialSnapshot: initial.snapshot,
+			streamSnapshots: false,
+		});
+		const clientStorage = new AuthStorage(remote);
+		try {
+			// The client machine has no Vibe store: its own source lends nothing.
+			clientStorage.credentials.setSource("mistral", { list: async () => [], fetch: async () => null });
+			await clientStorage.credentials.revalidate();
+			const lent = clientStorage.credentials.list("mistral")[0];
+			expect(lent?.credential).toMatchObject({ type: "oauth", access: expiredToken });
+
+			const refreshed = await clientStorage.oauth.refresh(lent!.id);
+			expect(refreshed.credential).toMatchObject({ type: "oauth", access: freshToken });
+			const stored = JSON.parse(await fs.readFile(file, "utf8"));
+			expect(JSON.parse(stored.entries[ENTRY_KEY]).refresh_token).toBe("ory_rt_new");
+		} finally {
+			clientStorage.close();
+			await handle.close();
+		}
 	});
 
 	it("reports a rejected refresh token as definitive without touching the store", async () => {
