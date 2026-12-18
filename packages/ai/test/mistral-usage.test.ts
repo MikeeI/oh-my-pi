@@ -1,7 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import * as fs from "node:fs/promises";
-import * as os from "node:os";
-import * as path from "node:path";
 import type { FetchImpl } from "@oh-my-pi/pi-ai";
 import { mistralUsageProvider } from "../src/usage/mistral";
 
@@ -65,54 +62,23 @@ describe("mistral usage provider", () => {
 		expect(await mistralUsageProvider.fetchUsage(params, { fetch: respond({}, 403) })).toBeNull();
 	});
 
-	it("probes the Vibe OIDC credential with its ID token and tenant headers", async () => {
-		const home = await fs.mkdtemp(path.join(os.tmpdir(), "mistral-usage-oidc-"));
-		const previousHome = process.env.VIBE_HOME;
-		process.env.VIBE_HOME = home;
-		try {
-			const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-			const claims = {
-				iss: "https://auth.mistral.ai",
-				aud: ["829da7e7-628f-4795-829a-8cca609c76d4"],
-				sub: "sub-1",
-				exp: Math.floor(Date.now() / 1000) + 900,
-			};
-			const idToken = `${encode({ alg: "RS256" })}.${encode(claims)}.sig`;
-			const bundle = {
-				version: 1,
-				issuer: "https://auth.mistral.ai",
-				client_id: "829da7e7-628f-4795-829a-8cca609c76d4",
-				audience: "https://api.mistral.ai",
-				subject: "sub-1",
-				access_token: "access",
-				refresh_token: "refresh",
-				id_token: idToken,
-				expires_at: Date.now() / 1000 + 2700,
-				id_token_expires_at: claims.exp,
-				tenant: { selection: "", organization_id: "org-1", workspace_id: "ws-1" },
-			};
-			await fs.writeFile(
-				path.join(home, "oidc_tokens.json"),
-				JSON.stringify({ version: 1, entries: { "cli-oidc:v1:tokens": JSON.stringify(bundle) } }),
-			);
-			let sent: Headers | undefined;
-			const report = await mistralUsageProvider.fetchUsage(
-				{ provider: "mistral", credential: { type: "oauth", accessToken: idToken } },
-				{
-					fetch: (async (_input: string | URL | Request, init?: RequestInit) => {
-						sent = new Headers(init?.headers);
-						return Response.json(BUDGET_PAYLOAD);
-					}) as FetchImpl,
-				},
-			);
-			expect(sent?.get("authorization")).toBe(`Bearer ${idToken}`);
-			expect(sent?.get("x-external-organization-id")).toBe("org-1");
-			expect(sent?.get("x-external-workspace-id")).toBe("ws-1");
-			expect(report?.limits).toHaveLength(2);
-		} finally {
-			if (previousHome === undefined) delete process.env.VIBE_HOME;
-			else process.env.VIBE_HOME = previousHome;
-			await fs.rm(home, { recursive: true, force: true });
-		}
+	it("probes a lent Vibe OIDC login with its ID token and the tenant it carries", async () => {
+		let sent: Headers | undefined;
+		const report = await mistralUsageProvider.fetchUsage(
+			{
+				provider: "mistral",
+				credential: { type: "oauth", accessToken: "id-token", orgId: "org-1", projectId: "ws-1" },
+			},
+			{
+				fetch: (async (_input: string | URL | Request, init?: RequestInit) => {
+					sent = new Headers(init?.headers);
+					return Response.json(BUDGET_PAYLOAD);
+				}) as FetchImpl,
+			},
+		);
+		expect(sent?.get("authorization")).toBe("Bearer id-token");
+		expect(sent?.get("x-external-organization-id")).toBe("org-1");
+		expect(sent?.get("x-external-workspace-id")).toBe("ws-1");
+		expect(report?.limits).toHaveLength(2);
 	});
 });

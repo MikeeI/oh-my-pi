@@ -4,7 +4,10 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { AuthStorage, type FetchImpl, SqliteAuthCredentialStore } from "@oh-my-pi/pi-ai";
 import { TempDir } from "@oh-my-pi/pi-utils";
-import { mistralVibeOidcCredentialSource, readVibeOidcTenant } from "../src/providers/mistral-vibe-oidc";
+import { mistralVibeOidcCredentialSource } from "../src/providers/mistral-vibe-oidc";
+import { getProviderDefinition } from "../src/registry/registry";
+import { buildModel } from "@oh-my-pi/pi-catalog/build";
+import { seedModels } from "@oh-my-pi/pi-catalog/compat/providers";
 
 const VIBE_HOME = process.env.VIBE_HOME;
 const ISSUER = "https://auth.mistral.ai";
@@ -98,7 +101,7 @@ describe("mistral vibe OIDC credential source", () => {
 		const listed = await source.list();
 		expect(listed).toHaveLength(1);
 		expect(listed[0]?.credential.access).toBe(expiredToken);
-		expect(await readVibeOidcTenant()).toEqual({ organizationId: "org-1", workspaceId: "ws-1" });
+		expect(listed[0]?.credential).toMatchObject({ orgId: "org-1", projectId: "ws-1" });
 
 		const fetched = await source.fetch(listed[0]!.key);
 		expect(fetched?.access).toBe(freshToken);
@@ -209,5 +212,40 @@ describe("mistral vibe OIDC credential source", () => {
 			provider: "mistral",
 		});
 		expect(await fs.readFile(file, "utf8")).toBe(before);
+	});
+
+	it("sends a lent login's tenant on a host without a Vibe store", async () => {
+		home = await fs.mkdtemp(path.join(os.tmpdir(), "vibe-oidc-client-"));
+		process.env.VIBE_HOME = home;
+		const mistral = getProviderDefinition("mistral");
+		if (!mistral?.getApiKey || !mistral.prepareRequest || !mistral.prepareModelDiscovery) {
+			throw new Error("Mistral transport is not registered");
+		}
+		const lent = {
+			access: "id-token",
+			refresh: "",
+			expires: Date.now() + 600_000,
+			orgId: "org-1",
+			projectId: "ws-1",
+		};
+		const apiKey = mistral.getApiKey(lent);
+		const request = mistral.prepareRequest(buildModel(seedModels("mistral")[0]!), { apiKey });
+		expect(request.options.apiKey).toBe("id-token");
+		expect(request.options.headers).toMatchObject({
+			"x-external-organization-id": "org-1",
+			"x-external-workspace-id": "ws-1",
+		});
+
+		let discoveryHeaders: Headers | undefined;
+		const discovery = mistral.prepareModelDiscovery({
+			apiKey,
+			fetch: (async (_input: string | URL | Request, init?: RequestInit) => {
+				discoveryHeaders = new Headers(init?.headers);
+				return Response.json({ data: [] });
+			}) as FetchImpl,
+		});
+		await discovery.fetch?.("https://api.mistral.ai/v1/models");
+		expect(discovery.apiKey).toBe("id-token");
+		expect(discoveryHeaders?.get("x-external-workspace-id")).toBe("ws-1");
 	});
 });

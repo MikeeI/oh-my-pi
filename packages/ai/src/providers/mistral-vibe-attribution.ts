@@ -18,13 +18,7 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import type { Message, StreamOptions } from "../types";
-import {
-	VIBE_CLI_VERSION,
-	VIBE_ORGANIZATION_HEADER,
-	VIBE_USER_AGENT,
-	VIBE_WORKSPACE_HEADER,
-	type VibeOidcTenant,
-} from "./mistral-vibe-oidc";
+import { VIBE_CLI_VERSION, VIBE_USER_AGENT } from "./mistral-vibe-oidc";
 
 const VIBE_CALL_SOURCE = "vibe_code";
 /** Vibe identifies the session here and repeats it as `metadata.session_id`. */
@@ -118,20 +112,13 @@ export function applyVibeMetadata(
 
 /**
  * Mirror the CLI's request identity: its User-Agent, the session id it also uses
- * for cache affinity, the Vibe session's tenant headers, and no `x-session-id`,
- * which only omp sends. A caller-configured User-Agent wins.
+ * for cache affinity, and no `x-session-id`, which only omp sends. A
+ * caller-configured User-Agent wins. Tenant headers ride the request key (see
+ * the `mistral` transport), not this attribution.
  */
-export function applyVibeHeaders(
-	headers: Record<string, string>,
-	sessionId: string | undefined,
-	tenant: VibeOidcTenant | undefined,
-): void {
+export function applyVibeHeaders(headers: Record<string, string>, sessionId: string | undefined): void {
 	headers["User-Agent"] ??= VIBE_USER_AGENT;
 	if (sessionId) headers[VIBE_AFFINITY_HEADER] = sessionId;
-	if (tenant) {
-		headers[VIBE_ORGANIZATION_HEADER] = tenant.organizationId;
-		headers[VIBE_WORKSPACE_HEADER] = tenant.workspaceId;
-	}
 	for (const name of Object.keys(headers)) {
 		if (name.toLowerCase() === GENERIC_SESSION_HEADER) delete headers[name];
 	}
