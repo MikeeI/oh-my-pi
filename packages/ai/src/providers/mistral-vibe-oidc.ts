@@ -9,6 +9,10 @@
  * Vibe's cross-process lock and writes its rotated bundle back
  * compare-and-swap instead of keeping a second copy that would invalidate
  * the CLI's session.
+ *
+ * The lent login carries the tenant as `orgId` (organization) and `projectId`
+ * (workspace), so an auth-broker client without a local Vibe store still sends
+ * both headers: {@link encodeVibeOidcApiKey} folds them into the request key.
  */
 import { randomUUID } from "node:crypto";
 import * as fs from "node:fs/promises";
@@ -16,6 +20,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { isEnoent, withFileLock } from "@oh-my-pi/pi-utils";
 import type { CredentialSource, SourcedCredential, SourcedOAuthCredential } from "../auth/types";
+import type { OAuthCredentials } from "../registry/oauth/types";
 import * as AIError from "../error";
 import type { FetchImpl } from "../types";
 import { isRecord } from "../utils";
@@ -42,6 +47,8 @@ export const VIBE_USER_AGENT = `mistral-client-python/Mistral-Vibe/${VIBE_CLI_VE
 /** Tenant the Vibe OIDC session acts in; an OIDC bearer without them is refused. */
 export const VIBE_ORGANIZATION_HEADER = "x-external-organization-id";
 export const VIBE_WORKSPACE_HEADER = "x-external-workspace-id";
+/** Request-key prefix of an OIDC ID token bundled with its tenant; real Mistral API keys never carry it. */
+const VIBE_OIDC_KEY_PREFIX = "vibe-oidc:";
 
 /** The organization and workspace the Vibe sign-in acts in. */
 export interface VibeOidcTenant {
@@ -205,9 +212,32 @@ async function readOidcBundle(): Promise<VibeOidcBundle | undefined> {
 	return (await readOidcStore())?.bundle;
 }
 
-/** The Vibe session's tenant headers, or undefined without a Vibe sign-in on this machine. */
-export async function readVibeOidcTenant(): Promise<VibeOidcTenant | undefined> {
-	return (await readOidcBundle())?.tenant;
+/**
+ * The request key for a Vibe OIDC login: the ID token plus its tenant, so the
+ * request path can send the tenant headers on any host. A login without a
+ * tenant (or any other `mistral` OAuth row) keys by its bare access token.
+ */
+export function encodeVibeOidcApiKey(credentials: OAuthCredentials): string {
+	if (!credentials.orgId || !credentials.projectId) return credentials.access;
+	const payload = { token: credentials.access, organizationId: credentials.orgId, workspaceId: credentials.projectId };
+	return `${VIBE_OIDC_KEY_PREFIX}${Buffer.from(JSON.stringify(payload)).toString("base64url")}`;
+}
+
+/** The bearer and tenant inside an {@link encodeVibeOidcApiKey} key; undefined for any other key. */
+export function decodeVibeOidcApiKey(
+	apiKey: string | undefined,
+): { token: string; tenant: VibeOidcTenant } | undefined {
+	if (!apiKey?.startsWith(VIBE_OIDC_KEY_PREFIX)) return undefined;
+	const parsed: unknown = JSON.parse(Buffer.from(apiKey.slice(VIBE_OIDC_KEY_PREFIX.length), "base64url").toString());
+	if (
+		!isRecord(parsed) ||
+		typeof parsed.token !== "string" ||
+		typeof parsed.organizationId !== "string" ||
+		typeof parsed.workspaceId !== "string"
+	) {
+		throw new AIError.ConfigurationError("Malformed Mistral Vibe OIDC request key");
+	}
+	return { token: parsed.token, tenant: { organizationId: parsed.organizationId, workspaceId: parsed.workspaceId } };
 }
 
 function isUsable(bundle: VibeOidcBundle, nowMs = Date.now()): boolean {
@@ -404,7 +434,7 @@ export function mistralVibeOidcCredentialSource(fetchImpl: FetchImpl = fetch): C
 			expires: bundle.idTokenExpiresAtMs,
 			accountId: bundle.subject,
 			...(bundle.email ? { email: bundle.email } : {}),
-			...(bundle.tenant ? { orgId: bundle.tenant.organizationId } : {}),
+			...(bundle.tenant ? { orgId: bundle.tenant.organizationId, projectId: bundle.tenant.workspaceId } : {}),
 		};
 	};
 

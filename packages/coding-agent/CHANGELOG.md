@@ -460,6 +460,10 @@
 ### Removed
 
 - Removed the Factory Droid provider (`factory-droid`), its `/login factory-droid` sign-in, and its credit-rate badges from the model picker ([#23382](https://github.com/can1357/oh-my-pi/pull/23382) by [@Xytronix](https://github.com/Xytronix)).
+### Added
+
+- A `models.yml` Mistral override that sets `compat.extraBody.metadata.call_source: vibe_code` now uses the local Mistral Vibe CLI OIDC session for `mistral` automatically, refreshing it through the Vibe token store.
+- `omp auth-broker serve` now serves the Vibe CLI OIDC login under that same `models.yml` marker, so broker clients can use the Vibe allowance while the broker owns token refresh.
 
 ## [19.8.2] - 2026-12-18
 
@@ -479,10 +483,6 @@
 
 - Spotlight no longer sends dummy ranking requests to check access or warm up. If Stencil Cloud rejects a ranking request because your omp pass is missing, you’re out of credit, or your plan is past due, Spotlight shows the reason once and pauses requests for a few hours.
 - Fixed unintended edits when a model quotes an edit payload from a file, webpage, or message. Inline edit recovery (`edit.recoverInlineEdits`) now runs only for models that emit tool calls as text and is disabled when `tools.textToolCalls` is off.
-### Added
-
-- A `models.yml` Mistral override that sets `compat.extraBody.metadata.call_source: vibe_code` now uses the local Mistral Vibe CLI OIDC session for `mistral` automatically, refreshing it through the Vibe token store.
-- `omp auth-broker serve` now serves the Vibe CLI OIDC login under that same `models.yml` marker, so broker clients can use the Vibe allowance while the broker owns token refresh.
 
 ## [19.8.1] - 2026-12-18
 

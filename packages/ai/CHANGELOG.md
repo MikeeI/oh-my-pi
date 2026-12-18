@@ -152,6 +152,11 @@
 - Built-in provider streams now report the cancellation reason a caller supplied (such as "Interrupted by user") instead of a generic abort message; a bare cancellation still reports `Request was aborted` ([#20644](https://github.com/can1357/oh-my-pi/pull/20644) by [@eggpeat](https://github.com/eggpeat))
 - Antigravity CLI reports an oversized conversation replay as a context-overflow error, so automatic compaction starts instead of the turn failing ([#23376](https://github.com/can1357/oh-my-pi/pull/23376) by [@eggpeat](https://github.com/eggpeat))
 - Antigravity CLI side requests (composer predictions, recaps) stop their `agy` process and delete their forked conversation as soon as they finish, instead of lingering until the idle stop and the conversation sweep ([#22085](https://github.com/can1357/oh-my-pi/pull/22085) by [@eggpeat](https://github.com/eggpeat))
+### Added
+
+- Mistral Vibe attribution setups can use the local Mistral Vibe CLI OIDC login for `mistral`: completions, model discovery, and usage budgets authenticate with the session's ID token and tenant headers, refreshing through the Vibe token store without a second sign-in and showing both Vibe and API budgets.
+- A lent credential source hosted by an auth broker keeps its refreshes on the source even when the broker installs its own OAuth refresh hook.
+- A lent Vibe OIDC login carries its organization and workspace, so auth-broker clients without a local Vibe sign-in send the tenant headers Mistral requires.
 
 ## [19.8.2] - 2026-12-18
 
@@ -173,10 +178,6 @@
 ### Removed
 
 - DeepSeek tool-call markup is no longer stripped from structured tool-call arguments or reasoning output.
-### Added
-
-- Mistral Vibe attribution setups can use the local Mistral Vibe CLI OIDC login for `mistral`: completions, model discovery, and usage budgets authenticate with the session's ID token and tenant headers, refreshing through the Vibe token store without a second sign-in and showing both Vibe and API budgets.
-- A lent credential source hosted by an auth broker keeps its refreshes on the source even when the broker installs its own OAuth refresh hook.
 
 ## [19.8.1] - 2026-12-18
 
