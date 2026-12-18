@@ -67,7 +67,14 @@ describe("mistral usage provider", () => {
 		const report = await mistralUsageProvider.fetchUsage(
 			{
 				provider: "mistral",
-				credential: { type: "oauth", accessToken: "id-token", orgId: "org-1", projectId: "ws-1" },
+				credential: {
+					type: "oauth",
+					accessToken: "id-token",
+					accountId: "sub-1",
+					email: "vibe@example.test",
+					orgId: "org-1",
+					projectId: "ws-1",
+				},
 			},
 			{
 				fetch: (async (_input: string | URL | Request, init?: RequestInit) => {
@@ -80,5 +87,7 @@ describe("mistral usage provider", () => {
 		expect(sent?.get("x-external-organization-id")).toBe("org-1");
 		expect(sent?.get("x-external-workspace-id")).toBe("ws-1");
 		expect(report?.limits).toHaveLength(2);
+		// `/usage` files the report under this login only when it names it.
+		expect(report?.metadata).toMatchObject({ accountId: "sub-1", email: "vibe@example.test" });
 	});
 });

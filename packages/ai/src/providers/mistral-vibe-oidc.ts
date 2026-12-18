@@ -47,8 +47,6 @@ export const VIBE_USER_AGENT = `mistral-client-python/Mistral-Vibe/${VIBE_CLI_VE
 /** Tenant the Vibe OIDC session acts in; an OIDC bearer without them is refused. */
 export const VIBE_ORGANIZATION_HEADER = "x-external-organization-id";
 export const VIBE_WORKSPACE_HEADER = "x-external-workspace-id";
-/** Request-key prefix of an OIDC ID token bundled with its tenant; real Mistral API keys never carry it. */
-const VIBE_OIDC_KEY_PREFIX = "vibe-oidc:";
 
 /** The organization and workspace the Vibe sign-in acts in. */
 export interface VibeOidcTenant {
@@ -214,21 +212,27 @@ async function readOidcBundle(): Promise<VibeOidcBundle | undefined> {
 
 /**
  * The request key for a Vibe OIDC login: the ID token plus its tenant, so the
- * request path can send the tenant headers on any host. A login without a
- * tenant (or any other `mistral` OAuth row) keys by its bare access token.
+ * request path can send the tenant headers on any host. It is JSON with a
+ * `token` field like other structured request keys, so `omp token mistral`
+ * prints the bare bearer. A login without a tenant (or any other `mistral`
+ * OAuth row) keys by its bare access token.
  */
 export function encodeVibeOidcApiKey(credentials: OAuthCredentials): string {
 	if (!credentials.orgId || !credentials.projectId) return credentials.access;
-	const payload = { token: credentials.access, organizationId: credentials.orgId, workspaceId: credentials.projectId };
-	return `${VIBE_OIDC_KEY_PREFIX}${Buffer.from(JSON.stringify(payload)).toString("base64url")}`;
+	return JSON.stringify({
+		token: credentials.access,
+		organizationId: credentials.orgId,
+		workspaceId: credentials.projectId,
+	});
 }
 
-/** The bearer and tenant inside an {@link encodeVibeOidcApiKey} key; undefined for any other key. */
+/** The bearer and tenant inside an {@link encodeVibeOidcApiKey} key; undefined for a plain API key or token. */
 export function decodeVibeOidcApiKey(
 	apiKey: string | undefined,
 ): { token: string; tenant: VibeOidcTenant } | undefined {
-	if (!apiKey?.startsWith(VIBE_OIDC_KEY_PREFIX)) return undefined;
-	const parsed: unknown = JSON.parse(Buffer.from(apiKey.slice(VIBE_OIDC_KEY_PREFIX.length), "base64url").toString());
+	// Mistral API keys and JWTs never start with `{`.
+	if (!apiKey?.startsWith("{")) return undefined;
+	const parsed: unknown = JSON.parse(apiKey);
 	if (
 		!isRecord(parsed) ||
 		typeof parsed.token !== "string" ||

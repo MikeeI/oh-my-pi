@@ -123,11 +123,22 @@ async function fetchMistralUsage(params: UsageFetchParams, ctx: UsageFetchContex
 	}
 	if (limits.length === 0) return null;
 
+	// A Vibe OIDC report names the login it probed, so `/usage` files it under
+	// that account instead of listing the account again as "no usage data".
+	const identity =
+		credential.type === "oauth"
+			? {
+					...(credential.accountId ? { accountId: credential.accountId } : {}),
+					...(credential.email ? { email: credential.email } : {}),
+					...(credential.orgId ? { orgId: credential.orgId } : {}),
+					...(credential.projectId ? { projectId: credential.projectId } : {}),
+				}
+			: {};
 	return {
 		provider: MISTRAL_PROVIDER,
 		fetchedAt: Date.now(),
 		limits,
-		metadata: { endpoint: url },
+		metadata: { endpoint: url, ...identity },
 		raw: payload,
 	};
 }
