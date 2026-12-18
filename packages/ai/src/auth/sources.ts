@@ -211,6 +211,11 @@ export class CredentialSources {
 		return false;
 	}
 
+	/** Whether `id` is a login one of these sources currently lends. */
+	owns(id: number): boolean {
+		return this.#rows.has(id);
+	}
+
 	/** Keep the tokens a refresh of lent login `id` saved; a lent row never holds a refresh token. */
 	update(id: number, credential: AuthCredential): void {
 		const row = this.#rows.get(id);
@@ -535,7 +540,7 @@ export class SourcedCredentialStore implements AuthCredentialStore {
 			has(base, "renewCredentialRefreshLease")
 		) {
 			this.supportsCredentialRefreshLease = id =>
-				!isLentId(id) && (base.supportsCredentialRefreshLease?.(id) ?? true);
+				!this.#lentHere(id) && (base.supportsCredentialRefreshLease?.(id) ?? true);
 			this.tryAcquireCredentialRefreshLease = (...args) => base.tryAcquireCredentialRefreshLease(...args);
 			this.getCredentialRefreshLeaseExpiresAt = id => base.getCredentialRefreshLeaseExpiresAt(id);
 			this.releaseCredentialRefreshLease = (...args) => base.releaseCredentialRefreshLease(...args);
@@ -550,7 +555,7 @@ export class SourcedCredentialStore implements AuthCredentialStore {
 
 		if (has(base, "tryUpdateAuthCredentialIfMatches")) {
 			this.tryUpdateAuthCredentialIfMatches = (id, expectedData, credential, lease) =>
-				isLentId(id)
+				this.#lentHere(id)
 					? sources.updateIfMatches(id, expectedData, credential)
 					: base.tryUpdateAuthCredentialIfMatches(id, expectedData, credential, lease);
 		}
@@ -558,31 +563,33 @@ export class SourcedCredentialStore implements AuthCredentialStore {
 		// A store that persists blocks keeps lent logins' blocks in memory instead.
 		if (has(base, "getCredentialBlock")) {
 			this.getCredentialBlock = (id, providerKey, scope) =>
-				isLentId(id) ? sources.block(id, providerKey, scope) : base.getCredentialBlock(id, providerKey, scope);
+				this.#lentHere(id)
+					? sources.block(id, providerKey, scope)
+					: base.getCredentialBlock(id, providerKey, scope);
 		}
 		if (has(base, "getCredentialBlockScopes")) {
 			this.getCredentialBlockScopes = (id, providerKey) =>
-				isLentId(id) ? sources.blockScopes(id, providerKey) : base.getCredentialBlockScopes(id, providerKey);
+				this.#lentHere(id) ? sources.blockScopes(id, providerKey) : base.getCredentialBlockScopes(id, providerKey);
 		}
 		if (has(base, "getCredentialBlockReconcileAfter")) {
 			this.getCredentialBlockReconcileAfter = (id, providerKey, scope) =>
-				isLentId(id)
+				this.#lentHere(id)
 					? sources.blockReconcileAfter(id, providerKey, scope)
 					: base.getCredentialBlockReconcileAfter(id, providerKey, scope);
 		}
 		if (has(base, "upsertCredentialBlock")) {
 			this.upsertCredentialBlock = block =>
-				isLentId(block.credentialId) ? sources.upsertBlock(block) : base.upsertCredentialBlock(block);
+				this.#lentHere(block.credentialId) ? sources.upsertBlock(block) : base.upsertCredentialBlock(block);
 		}
 		if (has(base, "deleteCredentialBlock")) {
 			this.deleteCredentialBlock = (id, providerKey, scope) =>
-				isLentId(id)
+				this.#lentHere(id)
 					? sources.deleteBlock(id, providerKey, scope)
 					: base.deleteCredentialBlock(id, providerKey, scope);
 		}
 		if (has(base, "deleteCredentialBlocks")) {
 			this.deleteCredentialBlocks = id =>
-				isLentId(id) ? sources.deleteBlocks(id) : base.deleteCredentialBlocks(id);
+				this.#lentHere(id) ? sources.deleteBlocks(id) : base.deleteCredentialBlocks(id);
 		}
 		if (has(base, "cleanExpiredCredentialBlocks")) {
 			this.cleanExpiredCredentialBlocks = nowMs => {
@@ -592,16 +599,16 @@ export class SourcedCredentialStore implements AuthCredentialStore {
 		}
 		if (has(base, "listCredentialBlocks")) {
 			this.listCredentialBlocks = ids => {
-				const lent = ids.filter(isLentId);
+				const lent = ids.filter(id => this.#lentHere(id));
 				if (lent.length === 0) return base.listCredentialBlocks(ids);
-				return [...base.listCredentialBlocks(ids.filter(id => !isLentId(id))), ...sources.listBlocks(lent)];
+				return [...base.listCredentialBlocks(ids.filter(id => !lent.includes(id))), ...sources.listBlocks(lent)];
 			};
 		}
 
 		// The upstream holds no lent login: its hooks answer for base rows only.
 		if (has(base, "prepareForRequest")) {
 			this.prepareForRequest = (id, opts) =>
-				isLentId(id) ? Promise.resolve(false) : base.prepareForRequest(id, opts);
+				this.#lentHere(id) ? Promise.resolve(false) : base.prepareForRequest(id, opts);
 		}
 		// `coversUsage` keeps lent logins away from the usage hooks.
 		if (has(base, "getUsageReport")) this.getUsageReport = (...args) => base.getUsageReport(...args);
@@ -609,7 +616,7 @@ export class SourcedCredentialStore implements AuthCredentialStore {
 		if (has(base, "ingestUsageReport")) this.ingestUsageReport = (...args) => base.ingestUsageReport(...args);
 		if (has(base, "markCredentialSuspect")) {
 			this.markCredentialSuspect = (id, opts) =>
-				isLentId(id) ? Promise.resolve() : base.markCredentialSuspect(id, opts);
+				this.#lentHere(id) ? Promise.resolve() : base.markCredentialSuspect(id, opts);
 		}
 	}
 
@@ -627,12 +634,12 @@ export class SourcedCredentialStore implements AuthCredentialStore {
 	}
 
 	updateAuthCredential(id: number, credential: AuthCredential): void {
-		if (isLentId(id)) this.#sources.update(id, credential);
+		if (this.#lentHere(id)) this.#sources.update(id, credential);
 		else this.#base.updateAuthCredential(id, credential);
 	}
 
 	async deleteAuthCredential(id: number, disabledCause: string): Promise<boolean> {
-		return isLentId(id) ? this.#sources.retire(id) : this.#base.deleteAuthCredential(id, disabledCause);
+		return this.#lentHere(id) ? this.#sources.retire(id) : this.#base.deleteAuthCredential(id, disabledCause);
 	}
 
 	tryDisableAuthCredentialIfMatches(
@@ -641,7 +648,7 @@ export class SourcedCredentialStore implements AuthCredentialStore {
 		disabledCause: string,
 		lease?: CredentialRefreshLeaseFence,
 	): boolean {
-		return isLentId(id)
+		return this.#lentHere(id)
 			? this.#sources.retireIfMatches(id, expectedData)
 			: this.#base.tryDisableAuthCredentialIfMatches(id, expectedData, disabledCause, lease);
 	}
@@ -680,7 +687,7 @@ export class SourcedCredentialStore implements AuthCredentialStore {
 		signal?: AbortSignal,
 		reason?: OAuthRefreshReason,
 	): Promise<OAuthCredentials> {
-		if (isLentId(credentialId)) return this.#sources.refetch(provider, credentialId, credential, signal);
+		if (this.#lentHere(credentialId)) return this.#sources.refetch(provider, credentialId, credential, signal);
 		return this.#base.refreshOAuthCredential
 			? this.#base.refreshOAuthCredential(provider, credentialId, credential, signal, reason)
 			: refreshProviderOAuthToken(provider, credential, signal, reason);
@@ -694,9 +701,21 @@ export class SourcedCredentialStore implements AuthCredentialStore {
 	}
 
 	refreshMintsLocally(credentialId: number): boolean {
-		if (isLentId(credentialId)) return false;
+		if (this.#lentHere(credentialId)) return false;
 		const base = this.#base;
 		return base.refreshOAuthCredential === undefined || base.refreshMintsLocally?.(credentialId) === true;
+	}
+
+	/**
+	 * Whether lent id `id` belongs to this overlay's sources. An auth-broker
+	 * client's base store serves the broker's lent logins under the same id
+	 * space; those stay with the base so refreshes and blocks reach the broker
+	 * that owns them instead of a local source that holds nothing.
+	 */
+	#lentHere(id: number): boolean {
+		if (!isLentId(id)) return false;
+		if (this.#sources.owns(id)) return true;
+		return !this.#base.listAuthCredentials().some(row => row.id === id);
 	}
 
 	/** `rows` plus the lent logins of `provider` (every source's when omitted) whose accounts `rows` lacks. */
