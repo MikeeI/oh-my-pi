@@ -229,6 +229,8 @@ describe("mistral vibe OIDC credential source", () => {
 			projectId: "ws-1",
 		};
 		const apiKey = mistral.getApiKey(lent);
+		// `omp token mistral` prints a structured key's `token` field.
+		expect(JSON.parse(apiKey).token).toBe("id-token");
 		const request = mistral.prepareRequest(buildModel(seedModels("mistral")[0]!), { apiKey });
 		expect(request.options.apiKey).toBe("id-token");
 		expect(request.options.headers).toMatchObject({

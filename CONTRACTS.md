@@ -959,7 +959,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: while operator `models.yml` sets `mistral` `compat.extraBody.metadata.call_source: vibe_code`, `mistral` uses the Vibe CLI OIDC session from `$VIBE_HOME/oidc_tokens.json` (default `~/.vibe`) as a lent OAuth login, without copying the refresh token into OMP storage.
 - Contract: `omp auth-broker serve` registers that source under the same marker and serves its login in snapshots; clients refresh the lent row through the broker, and the broker's background and forced refreshes route lent rows through the source instead of its provider refresh hook.
 - Contract: the ID token is the API bearer; completion, model-discovery, and billing requests carry the session's `x-external-organization-id` and `x-external-workspace-id` headers.
-- Contract: the lent login carries that tenant as `orgId` and `projectId`, and the `mistral` request key bundles it with the ID token, so a broker client without a local Vibe store sends both headers.
+- Contract: the lent login carries that tenant as `orgId` and `projectId`, and the `mistral` request key bundles it with the ID token as JSON with a `token` field, so a broker client without a local Vibe store sends both headers and `omp token mistral` prints the bare bearer.
+- Contract: a Vibe usage report names the login it probed, so `omp usage` and `/usage` list that login once with its budgets.
 - Contract: an expired or rejected ID token refreshes on demand under Vibe's refresh lock, writes the rotated bundle back compare-and-swap preserving `tenant`, `nonce`, `session_id`, and other entries, and reuses a peer rotation instead of refreshing twice.
 - Contract: `invalid_grant` reports a definitive re-login error without deleting the shared Vibe store; transient refresh failures leave the store untouched.
 - Contract: removal of the attribution marker withdraws the source so stored and environment API keys keep their normal path.
@@ -968,6 +969,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Implementation constraint: never create a second refresh-token copy or delete the Vibe store on refresh rejection; both would break the Vibe CLI session. A broker-hosted deployment keeps the only Vibe store on the broker host.
 - Implementation constraint: the source is registered only from the operator attribution marker, never from `providers/mistral.kdl`.
 - Proof: `packages/ai/test/mistral-vibe-oidc.test.ts` (refresh write-back, peer rotation reuse, broker lent-row refresh routing, rejected refresh store preservation, storeless-client tenant headers).
+- Proof: `packages/ai/test/mistral-usage.test.ts` (tenant headers and login identity on the usage report).
 - Proof: attributed `mistral` completion with the refreshed live Vibe session returns 200 and moves `vibe_budget.usage_percentage` while `api_budget.usage_percentage` holds.
 - Verification gap: refresh-token lifetime and server-side session limits are only known to the identity provider.
 
