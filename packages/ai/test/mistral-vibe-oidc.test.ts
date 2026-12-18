@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { FetchImpl } from "@oh-my-pi/pi-ai";
+import { AuthStorage, type FetchImpl, SqliteAuthCredentialStore } from "@oh-my-pi/pi-ai";
+import { TempDir } from "@oh-my-pi/pi-utils";
 import { mistralVibeOidcCredentialSource, readVibeOidcTenant } from "../src/providers/mistral-vibe-oidc";
 
 const VIBE_HOME = process.env.VIBE_HOME;
@@ -13,11 +14,17 @@ const ENTRY_KEY = "cli-oidc:v1:tokens";
 const TENANT = { selection: "", organization_id: "org-1", workspace_id: "ws-1" };
 
 let home: string;
+let brokerTemp: TempDir | undefined;
+let brokerStorage: AuthStorage | undefined;
 
 afterEach(async () => {
 	if (VIBE_HOME === undefined) delete process.env.VIBE_HOME;
 	else process.env.VIBE_HOME = VIBE_HOME;
 	if (home) await fs.rm(home, { recursive: true, force: true });
+	brokerStorage?.close();
+	brokerStorage = undefined;
+	await brokerTemp?.remove();
+	brokerTemp = undefined;
 });
 
 function jwt(claims: Record<string, unknown>): string {
@@ -156,6 +163,37 @@ describe("mistral vibe OIDC credential source", () => {
 		expect(winner?.access).toBe(racePeer);
 		const stored = JSON.parse(await fs.readFile(raceHome.file, "utf8"));
 		expect(JSON.parse(stored.entries[ENTRY_KEY]).id_token).toBe(racePeer);
+	});
+
+	it("refreshes a hosted lent login through its source even when the broker installs a refresh override", async () => {
+		const now = Math.floor(Date.now() / 1000);
+		const expiredToken = idToken("sub-1", now - 1);
+		const freshToken = idToken("sub-1", now + 900);
+		const { file } = await openStore({ idToken: expiredToken, refreshToken: "ory_rt_old" });
+		const source = mistralVibeOidcCredentialSource((async () =>
+			Response.json({
+				access_token: "access-new",
+				id_token: freshToken,
+				refresh_token: "ory_rt_new",
+				expires_in: 2700,
+			})) as FetchImpl);
+		brokerTemp = await TempDir.create("vibe-broker-oidc-");
+		const store = await SqliteAuthCredentialStore.open(brokerTemp.join("agent.db"));
+		brokerStorage = new AuthStorage(store, {
+			refreshOAuthCredential: async () => {
+				throw new Error("the broker override must not refresh a lent row");
+			},
+			refreshOAuthCredentialMints: true,
+		});
+		brokerStorage.credentials.setSource("mistral", source);
+		await brokerStorage.credentials.revalidate();
+
+		const lent = brokerStorage.credentials.snapshot().credentials.find(entry => entry.provider === "mistral");
+		expect(lent?.credential).toMatchObject({ type: "oauth", access: expiredToken });
+		const refreshed = await brokerStorage.oauth.refresh(lent!.id);
+		expect(refreshed.credential).toMatchObject({ type: "oauth", access: freshToken });
+		const stored = JSON.parse(await fs.readFile(file, "utf8"));
+		expect(JSON.parse(stored.entries[ENTRY_KEY]).refresh_token).toBe("ory_rt_new");
 	});
 
 	it("reports a rejected refresh token as definitive without touching the store", async () => {
