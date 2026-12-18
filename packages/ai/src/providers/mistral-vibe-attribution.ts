@@ -18,10 +18,14 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import type { Message, StreamOptions } from "../types";
+import {
+	VIBE_CLI_VERSION,
+	VIBE_ORGANIZATION_HEADER,
+	VIBE_USER_AGENT,
+	VIBE_WORKSPACE_HEADER,
+	type VibeOidcTenant,
+} from "./mistral-vibe-oidc";
 
-/** The Vibe CLI release this fingerprint mirrors; set `headers.User-Agent` to pin another. */
-const VIBE_CLI_VERSION = "3.2.0";
-const VIBE_USER_AGENT = `mistral-client-python/Mistral-Vibe/${VIBE_CLI_VERSION}`;
 const VIBE_CALL_SOURCE = "vibe_code";
 /** Vibe identifies the session here and repeats it as `metadata.session_id`. */
 const VIBE_AFFINITY_HEADER = "x-affinity";
@@ -83,8 +87,11 @@ function vibeMessageId(messages: readonly Message[]): string {
 }
 
 /** Whether the operator asked for Vibe attribution through `compat.extraBody`. */
-export function isVibeAttribution(compat: { extraBody?: Record<string, unknown> } | undefined): boolean {
-	const metadata = compat?.extraBody?.metadata;
+export function isVibeAttribution(compat: unknown): boolean {
+	if (typeof compat !== "object" || compat === null || !("extraBody" in compat)) return false;
+	const extraBody = compat.extraBody;
+	if (typeof extraBody !== "object" || extraBody === null || !("metadata" in extraBody)) return false;
+	const metadata = extraBody.metadata;
 	if (typeof metadata !== "object" || metadata === null || !("call_source" in metadata)) return false;
 	return metadata.call_source === VIBE_CALL_SOURCE;
 }
@@ -111,12 +118,20 @@ export function applyVibeMetadata(
 
 /**
  * Mirror the CLI's request identity: its User-Agent, the session id it also uses
- * for cache affinity, and no `x-session-id`, which only omp sends. A
- * caller-configured User-Agent wins.
+ * for cache affinity, the Vibe session's tenant headers, and no `x-session-id`,
+ * which only omp sends. A caller-configured User-Agent wins.
  */
-export function applyVibeHeaders(headers: Record<string, string>, sessionId: string | undefined): void {
+export function applyVibeHeaders(
+	headers: Record<string, string>,
+	sessionId: string | undefined,
+	tenant: VibeOidcTenant | undefined,
+): void {
 	headers["User-Agent"] ??= VIBE_USER_AGENT;
 	if (sessionId) headers[VIBE_AFFINITY_HEADER] = sessionId;
+	if (tenant) {
+		headers[VIBE_ORGANIZATION_HEADER] = tenant.organizationId;
+		headers[VIBE_WORKSPACE_HEADER] = tenant.workspaceId;
+	}
 	for (const name of Object.keys(headers)) {
 		if (name.toLowerCase() === GENERIC_SESSION_HEADER) delete headers[name];
 	}
