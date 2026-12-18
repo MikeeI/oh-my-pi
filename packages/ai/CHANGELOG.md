@@ -11,6 +11,7 @@
 ### Fixed
 
 - `omp usage` and `/usage` list a Vibe OIDC login once with its budgets instead of adding the same account again without usage data.
+- An auth-broker client that lends its own logins for a provider still refreshes the broker's lent logins through the broker, so `omp token mistral --force-refresh` and expiry refreshes no longer fail with "no active credential".
 
 ## [19.8.2] - 2026-12-18
 
