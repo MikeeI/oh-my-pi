@@ -8,6 +8,10 @@
 - A lent credential source hosted by an auth broker keeps its refreshes on the source even when the broker installs its own OAuth refresh hook.
 - A lent Vibe OIDC login carries its organization and workspace, so auth-broker clients without a local Vibe sign-in send the tenant headers Mistral requires.
 
+### Fixed
+
+- `omp usage` and `/usage` list a Vibe OIDC login once with its budgets instead of adding the same account again without usage data.
+
 ## [19.8.2] - 2026-12-18
 
 ### Added
