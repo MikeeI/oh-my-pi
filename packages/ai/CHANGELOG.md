@@ -22,6 +22,9 @@
 ### Removed
 
 - DeepSeek tool-call markup is no longer stripped from structured tool-call arguments or reasoning output.
+### Added
+
+- Mistral Vibe attribution setups can use the local Mistral Vibe CLI OIDC login for `mistral`: completions, model discovery, and usage budgets authenticate with the session's ID token and tenant headers, refreshing through the Vibe token store without a second sign-in and showing both Vibe and API budgets.
 
 ## [19.8.1] - 2026-12-18
 

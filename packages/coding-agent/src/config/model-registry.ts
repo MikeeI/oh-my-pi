@@ -28,6 +28,8 @@ import type {
 } from "@oh-my-pi/pi-ai/images/types";
 import type { AssistantMessageEventStream } from "@oh-my-pi/pi-ai/utils/event-stream";
 import { litellmUsageProvider } from "@oh-my-pi/pi-ai/usage/litellm";
+import { isVibeAttribution } from "@oh-my-pi/pi-ai/providers/mistral-vibe-attribution";
+import { mistralVibeOidcCredentialSource } from "@oh-my-pi/pi-ai/providers/mistral-vibe-oidc";
 import { buildDiscoveredModel, buildModel, nextBuildPriceChange } from "@oh-my-pi/pi-catalog/build";
 import {
 	cascadeRulesRevision,
@@ -675,6 +677,8 @@ export class ModelRegistry {
 	#implicitProviderEndpointEnv: Map<string, string> = new Map();
 	#customModelOverlays: CustomModelOverlay[] = [];
 	#providerOverrides: Map<string, ProviderOverride> = new Map();
+	/** The Vibe CLI OIDC source this registry lent to `mistral`, while models.yml opts into Vibe attribution. */
+	#mistralVibeSource: CredentialSource | undefined;
 	// Provider overrides as last loaded; a reload keeps the object of every entry that reads the same,
 	// so memos keyed on override identity survive reloads that left the entry alone.
 	#loadedProviderOverrides: Map<string, ProviderOverride> = new Map();
@@ -2026,6 +2030,7 @@ export class ModelRegistry {
 		this.#loadDetectedEndpointTypes();
 		this.#lastStaticLoadMtime = this.#modelsConfigFile.getMtimeMs();
 		this.#syncLiteLLMUsage();
+		this.#syncMistralVibeSource();
 	}
 
 	/**
@@ -2057,6 +2062,24 @@ export class ModelRegistry {
 			if (!disabled.has(provider)) providers.set(provider, litellmUsageProvider);
 		}
 		this.authStorage.usage.replaceConfiguredProviders(providers);
+	}
+
+	/**
+	 * Lend the machine's Vibe CLI OIDC session to `mistral` while models.yml
+	 * opts into Vibe attribution (`metadata.call_source`). The same operator
+	 * switch that routes requests to the Vibe allowance selects the OIDC
+	 * bearer and tenant headers; without it, stored keys keep their precedence.
+	 */
+	#syncMistralVibeSource(): void {
+		if (this.#owner) return;
+		const attributed = isVibeAttribution(this.#providerOverrides.get("mistral")?.compat);
+		if (attributed && !this.#mistralVibeSource) {
+			this.#mistralVibeSource = mistralVibeOidcCredentialSource();
+			this.authStorage.credentials.setSource("mistral", this.#mistralVibeSource);
+		} else if (!attributed && this.#mistralVibeSource) {
+			this.#mistralVibeSource = undefined;
+			this.authStorage.credentials.removeSource("mistral");
+		}
 	}
 
 	/** Discard the composed catalog and its lookup memos; the next reader recomposes from the loaded inputs. */

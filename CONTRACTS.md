@@ -927,17 +927,17 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 ### `MOMP-MISTRAL-USAGE` — Mistral Vibe budget reporting
 
 - Disposition: `UPSTREAM-INTEGRIERT`.
-- Contract: `momp usage` shows the monthly Vibe Code and API budgets of `mistral` api-key credentials.
+- Contract: `momp usage` shows the monthly Vibe Code and API budgets of `mistral` API-key credentials and of the lent Vibe OIDC login (ID token plus session tenant headers).
 - Contract: each budget shows its usage percentage, reset date, and budget amount.
 - Contract: the budgets occupy separate capacity buckets.
 - Contract: a 401 marks the key invalid; 403, 404, other failures, and budget-less payloads report no usage.
 - Owner: `packages/ai/src/usage/mistral.ts#mistralUsageProvider`, registered in upstream `src/usage/registry.ts#DEFAULT_USAGE_PROVIDERS`.
 - Reason: current upstream registers no Mistral usage provider.
-- Upstream: https://github.com/can1357/oh-my-pi/pull/18723 (ISSUE-032) carries the identical closure.
-- Required action: remove this delta once upstream merges an equivalent provider.
+- Upstream: https://github.com/can1357/oh-my-pi/pull/18723 (ISSUE-032) carries the API-key provider; the Vibe OIDC credential branch depends on `MOMP-MISTRAL-VIBE-OIDC`.
+- Required action: remove this delta once upstream merges an equivalent provider, keeping the OIDC credential branch with `MOMP-MISTRAL-VIBE-OIDC`.
 - Implementation constraint: broker clients receive usage from the broker host, so it needs a release with this provider.
 - Proof: `packages/ai/test/mistral-usage.test.ts`.
-- Proof: `momp usage` with a Vibe sign-in key renders both budgets.
+- Proof: `momp usage` with a Vibe sign-in key or Vibe OIDC login renders both budgets.
 
 ### `MOMP-MISTRAL-VIBE-ATTRIBUTION` — Mistral Vibe request attribution
 
@@ -952,6 +952,22 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Implementation constraint: the opt-in must stay in operator `models.yml`, never in `providers/mistral.kdl`, so a fork default cannot reroute other credentials' billing.
 - Proof: one attributed request moves `vibe_budget.usage_percentage` while `api_budget.usage_percentage` holds.
 - Verification gap: attribution is undocumented Mistral behavior; it can change without notice.
+
+### `MOMP-MISTRAL-VIBE-OIDC` — Vibe CLI OIDC login for `mistral`
+
+- Disposition: `MOMP-EIGEN`.
+- Contract: while operator `models.yml` sets `mistral` `compat.extraBody.metadata.call_source: vibe_code`, `mistral` uses the Vibe CLI OIDC session from `$VIBE_HOME/oidc_tokens.json` (default `~/.vibe`) as a lent OAuth login, without copying the refresh token into OMP storage.
+- Contract: the ID token is the API bearer; completion, model-discovery, and billing requests carry the session's `x-external-organization-id` and `x-external-workspace-id` headers.
+- Contract: an expired or rejected ID token refreshes on demand under Vibe's refresh lock, writes the rotated bundle back compare-and-swap preserving `tenant`, `nonce`, `session_id`, and other entries, and reuses a peer rotation instead of refreshing twice.
+- Contract: `invalid_grant` reports a definitive re-login error without deleting the shared Vibe store; transient refresh failures leave the store untouched.
+- Contract: removal of the attribution marker withdraws the source so stored and environment API keys keep their normal path.
+- Owner: `packages/ai/src/providers/mistral-vibe-oidc.ts` (store, credential source, refresh), `packages/ai/src/registry/mistral.ts` (discovery tenant headers), `packages/ai/src/providers/openai-completions.ts` (request tenant headers), `packages/ai/src/usage/mistral.ts` (usage credential), `packages/coding-agent/src/config/model-registry.ts#syncMistralVibeSource()` (source registration).
+- Reason: the FREE Vibe plan has no API budget; an OIDC ID token with tenant headers and the attribution marker bills the Vibe allowance, and Vibe rotate refresh tokens prevent a second local copy.
+- Implementation constraint: never create a second refresh-token copy or delete the Vibe store on refresh rejection; both would break the Vibe CLI session.
+- Implementation constraint: the source is registered only from the operator attribution marker, never from `providers/mistral.kdl`.
+- Proof: `packages/ai/test/mistral-vibe-oidc.test.ts` (refresh write-back, peer rotation reuse, rejected refresh store preservation).
+- Proof: attributed `mistral` completion with the refreshed live Vibe session returns 200 and moves `vibe_budget.usage_percentage` while `api_budget.usage_percentage` holds.
+- Verification gap: refresh-token lifetime and server-side session limits are only known to the identity provider.
 
 ### `MOMP-STATS-SUMMARY` — Multi-range CLI usage overview
 

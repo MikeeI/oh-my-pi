@@ -41,6 +41,7 @@ The OIDC details below come from that installed Vibe source code unless marked a
 - The `access_token` returns 401 on `/v1/models` (tested on 2026-12-18).
 - Every completion and platform request therefore uses the 15-minute ID token.
 - Required tenant headers for OIDC credentials: `x-external-organization-id` and `x-external-workspace-id` from the token file.
+- Both headers are required on `/v1/models`, `/v1/billing/budget`, and `/v1/chat/completions`; an OIDC bearer without them returns 401.
 
 ## Request routing rule (observed)
 
@@ -139,6 +140,12 @@ Same ID token, model `mistral-small-latest`, `max_tokens: 5`, varying only `meta
 - `project-settings-omp/data/sync/agent/models.yml` sets at provider level under `mistral`:
   `compat.extraBody.metadata.call_source: vibe_code`.
 - That marker routes MOMP Mistral requests to the Vibe budget (test matrix above).
+- While that marker is set, MOMP lends the local Vibe CLI OIDC session (`$VIBE_HOME/oidc_tokens.json`, default `~/.vibe`) to the `mistral` provider as an OAuth credential; no refresh-token copy is stored in OMP.
+- Completion and model-discovery requests use the ID token with both tenant headers, the `Mistral-Vibe/3.2.4` User-Agent, and the Vibe attribution metadata; `momp usage` reads `/v1/billing/budget` with the same ID token and tenant headers.
+- Token refresh is demand-driven under Vibe's refresh lock and writes the rotated bundle back compare-and-swap, preserving `tenant`, `nonce`, `session_id`, and other entries; a peer rotation is reused instead of refreshing twice.
+- A rejected refresh (`invalid_grant`) reports that the Vibe sign-in must be renewed and leaves the shared store untouched; transient refresh errors also leave it untouched.
+- Removing the marker withdraws the OIDC source so stored or environment API keys use their normal precedence.
+- `mistral` must not be listed in `disabledProviders` for `mistral` models to resolve.
 - Without that marker (or any non-empty `call_type`), an OIDC credential on this FREE account receives 402 `billing_no_api_budget_configured`.
 - The 2026-12-01 policy change makes third-party-harness calls API usage; however, the gateway routing test shows the Vibe budget was charged for requests carrying the marker.
 
