@@ -130,19 +130,17 @@ describe("/reload re-reads prompt files", () => {
 		expect(unrelated.systemPrompt[0]).toBe("TREE v1");
 	});
 
-	it("applies edits to discovered SYSTEM_TEMPLATE.md and APPEND_SYSTEM.md", async () => {
+	// MOMP selects SYSTEM.template.md at the CLI seam and never discovers the SYSTEM_TEMPLATE.md alias in the SDK.
+	it("applies edits to discovered APPEND_SYSTEM.md", async () => {
 		const appendFile = kit.dir.join("global-agent", "APPEND_SYSTEM.md");
 		await Bun.write(appendFile, "APPEND v1");
-		const session = await start({ promptFiles: {} }, "TEMPLATE v1");
-		expect(session.systemPrompt.join("\n")).toContain("TEMPLATE v1");
+		const session = await start({ promptFiles: {} });
 		expect(session.systemPrompt.join("\n")).toContain("APPEND v1");
-		await Bun.write(kit.dir.join("project", CONFIG_DIR_NAME, "SYSTEM_TEMPLATE.md"), "TEMPLATE v2");
 		await Bun.write(appendFile, "APPEND v2");
 		expect(await session.foldHead()).toBe(true);
 		const text = session.systemPrompt.join("\n");
-		expect(text).toContain("TEMPLATE v2");
 		expect(text).toContain("APPEND v2");
-		expect(text).not.toContain("v1");
+		expect(text).not.toContain("APPEND v1");
 	});
 
 	it("applies edits to a --system-prompt-template file", async () => {
