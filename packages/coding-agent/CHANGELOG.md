@@ -482,6 +482,7 @@
 ### Added
 
 - A `models.yml` Mistral override that sets `compat.extraBody.metadata.call_source: vibe_code` now uses the local Mistral Vibe CLI OIDC session for `mistral` automatically, refreshing it through the Vibe token store.
+- `omp auth-broker serve` now serves the Vibe CLI OIDC login under that same `models.yml` marker, so broker clients can use the Vibe allowance while the broker owns token refresh.
 
 ## [19.8.1] - 2026-12-18
 

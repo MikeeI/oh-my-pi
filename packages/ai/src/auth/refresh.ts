@@ -9,6 +9,7 @@ import { raceSignal } from "./abort";
 import type { CredentialBlocks } from "./blocks";
 import { authCredentialEquals, type CredentialPool, credentialDisabledEvent, redactCredentialForWire } from "./pool";
 import { resolveCredentialIdentityKey, serializeCredential } from "./sqlite-credential-store";
+import { isLentId } from "./sources";
 import {
 	type AuthCredentialStore,
 	type CredentialRefreshLeaseHolder,
@@ -217,6 +218,9 @@ export class OAuthRefresher {
 
 	/** Whether refreshing `credentialId` runs the provider token exchange in this process rather than delegating it. */
 	#mintsLocally(credentialId: number): boolean {
+		// A lent row's token is minted and owned by its credential source, even when
+		// the process also carries a refresh override (a broker serving that source).
+		if (isLentId(credentialId)) return false;
 		const { override, overrideMints, store } = this.#deps;
 		if (override) return overrideMints === true;
 		return store.refreshOAuthCredential === undefined || store.refreshMintsLocally?.(credentialId) === true;
@@ -1157,7 +1161,10 @@ export class OAuthRefresher {
 		// `RemoteAuthCredentialStore` exposes the hook so a broker-backed gateway
 		// routes refresh through the broker without explicit wiring.
 		const storeRefresh = this.#deps.store.refreshOAuthCredential?.bind(this.#deps.store);
-		const overrideRefresh = this.#deps.override ?? storeRefresh;
+		// A lent row's refresh belongs to its credential source; a process-level
+		// override (e.g. a broker serving a hosted source) must not replace it.
+		const overrideRefresh =
+			credentialId !== undefined && isLentId(credentialId) ? storeRefresh : (this.#deps.override ?? storeRefresh);
 		if (overrideRefresh && credentialId !== undefined) {
 			refreshPromise = overrideRefresh(provider, credentialId, credential, signal, reason);
 		} else {

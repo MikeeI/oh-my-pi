@@ -42,6 +42,8 @@ Source: `packages/ai/src/auth-broker/`, `packages/ai/src/auth-gateway/`, `packag
 
 The broker is the only writer of OAuth refresh tokens. Clients (including the gateway itself) load a redacted snapshot in which every `refresh` field has been replaced with `REMOTE_REFRESH_SENTINEL`; when an access token expires the client calls `POST /v1/credential/:id/refresh` and the broker performs the refresh server-side. Credential writes through `RemoteAuthCredentialStore` await broker persistence and update its local snapshot before returning; the broker remains the authoritative writer.
 
+`omp auth-broker serve` can also host a credential source itself when the operator configuration enables it, currently the Mistral Vibe OIDC source when `models.yml` opts into Vibe attribution. Its login appears in snapshots like any other OAuth account, while the refresh token stays in the source's store on the broker host and the broker routes that row's refreshes through the source.
+
 ## auth-broker
 
 ### CLI

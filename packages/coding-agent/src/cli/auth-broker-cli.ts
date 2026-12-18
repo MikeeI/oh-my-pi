@@ -44,6 +44,7 @@ import { authPolicyFor, providerDeviceBound } from "@oh-my-pi/pi-catalog/compat/
 import {
 	$which,
 	getAgentDbPath,
+	getAgentDir,
 	getConfigRootDir,
 	getProjectDir,
 	logger,
@@ -51,6 +52,9 @@ import {
 	VERSION,
 } from "@oh-my-pi/pi-utils";
 import { APP_DISPLAY_NAME as APP_NAME } from "../app-version";
+import { ModelsConfigFile } from "../config/models-config";
+import { isVibeAttribution } from "@oh-my-pi/pi-ai/providers/mistral-vibe-attribution";
+import { mistralVibeOidcCredentialSource } from "@oh-my-pi/pi-ai/providers/mistral-vibe-oidc";
 import chalk from "@oh-my-pi/pi-utils/chalk";
 import { setTransports as setLoggerTransports } from "@oh-my-pi/pi-utils/logger";
 import { $ } from "bun";
@@ -214,7 +218,15 @@ async function runServe(flags: AuthBrokerCommandArgs["flags"]): Promise<void> {
 	applyUnpausedProviders(settings);
 	const store = await openLocalAuthCredentialStore();
 	const storage = createBrokerAuthStorage(store);
-	await storage.credentials.reload();
+	const modelsConfig = ModelsConfigFile.relocate(path.join(getAgentDir(), "models.yml")).tryLoad();
+	if (modelsConfig.status === "ok" && isVibeAttribution(modelsConfig.value.providers?.mistral?.compat)) {
+		// The broker owns the only Vibe refresh token when it hosts this source;
+		// clients receive a lent OAuth row whose refresh stays on the broker.
+		storage.credentials.setSource("mistral", mistralVibeOidcCredentialSource());
+		await storage.credentials.revalidate();
+	} else {
+		await storage.credentials.reload();
+	}
 	// Before the background refresher's first sweep, which refreshes their logins too.
 	await loadBrokerExtensionProviders(settings, flags, storage);
 	const handle = startAuthBroker({
