@@ -2259,7 +2259,7 @@ describe("ACP agent", () => {
 			"description: Old routine\nsteps:\n  - message: Old routine remains available\n",
 		);
 
-		await promptText(harness, created.sessionId, "/reload-plugins");
+		await promptText(harness, created.sessionId, "/reload keep");
 		expect(advertisedCommands(harness, created.sessionId).map(command => command.name)).toContain("stable");
 		expect(session.hasRegisteredCommand("stable")).toBe(true);
 		expect(session.hasRegisteredCommand("old-routine")).toBe(true);
@@ -2273,7 +2273,7 @@ describe("ACP agent", () => {
 				update.sessionId === created.sessionId && update.update.sessionUpdate === "available_commands_update",
 		).length;
 
-		await expect(promptText(harness, created.sessionId, "/reload-plugins")).rejects.toThrow(
+		await expect(promptText(harness, created.sessionId, "/reload keep")).rejects.toThrow(
 			"Routine /stable conflicts with existing slash command /stable",
 		);
 		harness.abortController.abort();

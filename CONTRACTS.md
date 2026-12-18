@@ -65,6 +65,11 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v19.4.0 uses Jinja for bundled, discovered, explicit, and per-model prompt templates.
 - Required action: select it only when no raw or template source controls block 0, so it never weakens mandatory MOMP templates.
 - Owner: `src/system-prompt.ts#loadModelSystemPromptTemplate` keeps upstream's warn-and-fallback semantics for that file alone.
+- Coverage: upstream v19.7.1 re-reads prompt files on every rebuild: CLI paths through `CreateAgentSessionOptions.promptFiles`, discovered `SYSTEM.md`/`SYSTEM_TEMPLATE.md` inside `buildSystemPrompt`, with a malformed discovered template falling back to the bundled prompt.
+- Required action: keep source selection in `src/main.ts#buildDiscoveredSystemPromptOptions`; the MOMP CLI never sets `promptFiles`, and the selected template path is still re-read on every rebuild.
+- Required action: keep upstream's SDK `promptFiles` and pass its loaded template to `buildSystemPrompt` as `resolvedSystemPromptTemplate`, with the file path as diagnostic source.
+- Contract: raw `SYSTEM.md`, `--system-prompt`, and append sources load once per launch; `/reload` re-reads only the selected template.
+- Proof: the MOMP-adapted `/reload re-reads prompt files` cases in `test/sdk-system-prompt-template.test.ts`.
 - Proof: `test/system-prompt-template.test.ts` and the per-model cases in `test/sdk-system-prompt-template.test.ts`.
 - Proof: `test/system-prompt-templates.test.ts`.
 - Proof: prompt-source cases in `test/acp-mcp-isolation.test.ts`.
@@ -82,6 +87,9 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Implementation constraint: hardware context ignores CPU affinity and counts Linux cores from sysfs `core_cpus_list`.
 - Owner: current upstream `src/system-prompt.ts#getEnvironmentInfo` owns workstation context rendering.
 - Required action: extend that owner directly; never add a parallel fork prompt block.
+- Coverage: upstream v19.7.1 adds Linux cgroup `Memory limit` and `CPU limit` entries below the host's resources (`describeResourceLimits`).
+- Required action: render those entries directly after the hardware line inside `getEnvironmentInfo`.
+- Proof: `describeResourceLimits` cases in upstream `test/system-prompt-model.test.ts`.
 - Proof: `test/system-prompt-kernel.test.ts`.
 
 ### `MOMP-PROMPT-CHILD` — Fresh Child prompt composition
@@ -291,7 +299,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Required action: include every managed agent override in upstream prompt-drift review and release settings-drift checks.
 - Proof: `test/task/agent-prompt-overrides.test.ts` and `test/tools/tool-prompt-overrides.test.ts`.
 - Proof: concurrent profile isolation in `test/task/structured-subagent.test.ts`.
-- Proof: ACP `/reload-plugins` cases in `test/acp-agent.test.ts`.
+- Proof: ACP `/reload keep` cases in `test/acp-agent.test.ts`.
+- Coverage: upstream v19.7.1 replaces `/reload-plugins` with `/reload keep`, which runs the same profile-scoped plugin reload.
 - Proof: session-profile cases in `test/session/model-mentions.test.ts` and reload cases in `test/rpc.test.ts`.
 - Proof: `system-prompt inspect --subagent scout --json` against the source CLI and deployed Settings templates.
 
@@ -682,6 +691,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `src/session/agent-session.ts#dispatchPrompt` records the invocation at expansion for idle and queued prompts.
 - Owner: upstream `src/session/agent-session.ts#pushQueuedUserMessage` carries the display-only field onto queued messages.
 - Owner: `src/extensibility/slash-commands.ts#expandSlashCommand` returns confirmed invocation provenance even when expansion leaves the bytes unchanged.
+- Coverage: upstream v19.8.0 expands file commands inside `src/session/agent-session.ts#expandKeepingAtoms` so chips survive expansion.
+- Required action: record the invocation in that expander callback from the unmasked post-custom-command text.
 - Owner: upstream `packages/ai/src/types.ts#UserMessage` carries the display-only field beside `liveSteered`.
 - Owner: `src/session/transcript/transcript-entry.ts#userDisplayText` selects displayed and restored text.
 - Owner: `src/modes/rpc/wire/content.ts` declares the field for generated RPC clients.
