@@ -12,7 +12,7 @@ import { e2eApiKey } from "./utilities";
 const RPC_RELOAD_MODEL = "claude-sonnet-4-5";
 
 describe("RPC plugin reload", () => {
-	test("refreshes profile agent descriptions on /reload-plugins", async () => {
+	test("refreshes profile agent descriptions on /reload keep", async () => {
 		const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), "omp-rpc-agent-reload-"));
 		const agentDir = path.join(root, "agent");
 		const projectDir = path.join(root, "project");
@@ -42,7 +42,7 @@ describe("RPC plugin reload", () => {
 			expect(await taskDescription()).toContain("BeforeReloadSentinel");
 
 			await Bun.write(scoutPath, scoutSource("AfterReloadSentinel"));
-			await rpcClient.prompt("/reload-plugins");
+			await rpcClient.prompt("/reload keep");
 			const after = await taskDescription();
 			expect(after).toContain("AfterReloadSentinel");
 			expect(after).not.toContain("BeforeReloadSentinel");
@@ -96,7 +96,7 @@ describe("RPC plugin reload", () => {
 				"description: Rejected conflict\nsteps:\n  - message: Must not replace state\n",
 			);
 
-			await expect(rpcClient.prompt("/reload-plugins")).rejects.toThrow(
+			await expect(rpcClient.prompt("/reload keep")).rejects.toThrow(
 				"Routine /stable conflicts with existing slash command /stable",
 			);
 
@@ -105,13 +105,13 @@ describe("RPC plugin reload", () => {
 
 			await fs.promises.rename(routinesDir, `${routinesDir}-backup`);
 			await fs.promises.writeFile(routinesDir, "Not a routine directory");
-			await expect(rpcClient.prompt("/reload-plugins")).rejects.toThrow("Failed to scan");
+			await expect(rpcClient.prompt("/reload keep")).rejects.toThrow("Failed to scan");
 			expect(updates).toHaveLength(updateCount);
 			expect((await rpcClient.getAvailableCommands()).map(command => command.name)).toEqual(committed);
 			await fs.promises.unlink(routinesDir);
 			await fs.promises.rename(`${routinesDir}-backup`, routinesDir);
 			await fs.promises.rename(path.join(routinesDir, "stable.yaml"), path.join(routinesDir, "new-routine.yaml"));
-			await rpcClient.prompt("/reload-plugins");
+			await rpcClient.prompt("/reload keep");
 			expect((await rpcClient.getAvailableCommands()).map(command => command.name)).toContain("new-routine");
 		} finally {
 			unsubscribe();
