@@ -1,5 +1,6 @@
 import { isRecord } from "@oh-my-pi/pi-utils/type-guards";
 import { ProviderHttpError } from "../error";
+import { readVibeOidcTenant, VIBE_ORGANIZATION_HEADER, VIBE_WORKSPACE_HEADER } from "../providers/mistral-vibe-oidc";
 import type { UsageFetchContext, UsageFetchParams, UsageLimit, UsageProvider, UsageReport } from "../usage";
 import { parseIsoTimestamp, usageStatus } from "./shared";
 
@@ -77,15 +78,27 @@ function buildBudgetLimit(descriptor: (typeof MISTRAL_BUDGETS)[number], raw: unk
 async function fetchMistralUsage(params: UsageFetchParams, ctx: UsageFetchContext): Promise<UsageReport | null> {
 	if (params.provider !== MISTRAL_PROVIDER) return null;
 	const credential = params.credential;
-	if (credential.type !== "api_key" || !credential.apiKey) return null;
+	const headers: Record<string, string> = { accept: "application/json" };
+	let bearer: string | undefined;
+	if (credential.type === "api_key") {
+		bearer = credential.apiKey;
+	} else if (credential.type === "oauth" && credential.accessToken) {
+		// The Vibe OIDC session's ID token is the bearer; the billing endpoint
+		// also needs the tenant headers the session acts in (MISTRAL-API.md).
+		bearer = credential.accessToken;
+		const tenant = await readVibeOidcTenant();
+		if (tenant) {
+			headers[VIBE_ORGANIZATION_HEADER] = tenant.organizationId;
+			headers[VIBE_WORKSPACE_HEADER] = tenant.workspaceId;
+		}
+	}
+	if (!bearer) return null;
+	headers.authorization = `Bearer ${bearer}`;
 
 	const url = budgetUrl(params.baseUrl);
 	let payload: unknown;
 	try {
-		const response = await ctx.fetch(url, {
-			headers: { accept: "application/json", authorization: `Bearer ${credential.apiKey}` },
-			signal: params.signal,
-		});
+		const response = await ctx.fetch(url, { headers, signal: params.signal });
 		if (!response.ok) {
 			// 401 rejects the key itself, so health checks must see it. 403 is a
 			// workspace member without the `see_org_inference_usage` permission and
@@ -123,6 +136,6 @@ async function fetchMistralUsage(params: UsageFetchParams, ctx: UsageFetchContex
 export const mistralUsageProvider: UsageProvider = {
 	id: MISTRAL_PROVIDER,
 	fetchUsage: fetchMistralUsage,
-	supports: params => params.provider === MISTRAL_PROVIDER && params.credential.type === "api_key",
+	supports: params => params.provider === MISTRAL_PROVIDER,
 	validatesCredentials: true,
 };

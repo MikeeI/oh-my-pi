@@ -183,6 +183,7 @@ import {
 } from "./vision-guard";
 import { applyFinalizeResult, createInitialAssistantMessage, failStream, finishStream } from "./assistant-stream";
 import { applyVibeHeaders, applyVibeMetadata, isVibeAttribution } from "./mistral-vibe-attribution";
+import { readVibeOidcTenant } from "./mistral-vibe-oidc";
 
 export { applyOpenRouterRoutingVariant } from "./openai-shared";
 
@@ -1087,8 +1088,9 @@ const streamOpenAICompletionsOnce = (
 			// the dump, so a captured request and the wire never disagree.
 			if (isVibeAttribution(model.compat)) {
 				const vibeSessionId = options?.sessionId ?? promptCacheSessionId;
-				applyVibeHeaders(headers, vibeSessionId);
-				applyVibeHeaders(requestHeaders, vibeSessionId);
+				const vibeTenant = await readVibeOidcTenant();
+				applyVibeHeaders(headers, vibeSessionId, vibeTenant);
+				applyVibeHeaders(requestHeaders, vibeSessionId, vibeTenant);
 			}
 			const premiumRequestsTotal = copilotPremiumRequests;
 			let appliedStrictTools = false;

@@ -1,0 +1,175 @@
+import { afterEach, describe, expect, it } from "bun:test";
+import * as fs from "node:fs/promises";
+import * as os from "node:os";
+import * as path from "node:path";
+import type { FetchImpl } from "@oh-my-pi/pi-ai";
+import { mistralVibeOidcCredentialSource, readVibeOidcTenant } from "../src/providers/mistral-vibe-oidc";
+
+const VIBE_HOME = process.env.VIBE_HOME;
+const ISSUER = "https://auth.mistral.ai";
+const CLIENT_ID = "829da7e7-628f-4795-829a-8cca609c76d4";
+const AUDIENCE = "https://api.mistral.ai";
+const ENTRY_KEY = "cli-oidc:v1:tokens";
+const TENANT = { selection: "", organization_id: "org-1", workspace_id: "ws-1" };
+
+let home: string;
+
+afterEach(async () => {
+	if (VIBE_HOME === undefined) delete process.env.VIBE_HOME;
+	else process.env.VIBE_HOME = VIBE_HOME;
+	if (home) await fs.rm(home, { recursive: true, force: true });
+});
+
+function jwt(claims: Record<string, unknown>): string {
+	const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+	return `${encode({ alg: "RS256", typ: "JWT" })}.${encode(claims)}.sig`;
+}
+
+function idToken(subject: string, expSeconds: number, email = "vibe@example.test"): string {
+	return jwt({ iss: ISSUER, aud: [CLIENT_ID], sub: subject, exp: expSeconds, iat: expSeconds - 900, email });
+}
+
+interface BundleInput {
+	idToken: string;
+	refreshToken?: string;
+	expiresIn?: number;
+}
+
+function bundle({
+	idToken: token,
+	refreshToken = "ory_rt_old",
+	expiresIn = 2700,
+}: BundleInput): Record<string, unknown> {
+	return {
+		version: 1,
+		issuer: ISSUER,
+		client_id: CLIENT_ID,
+		audience: AUDIENCE,
+		subject: "sub-1",
+		access_token: "access-old",
+		refresh_token: refreshToken,
+		id_token: token,
+		expires_at: Date.now() / 1000 + expiresIn,
+		nonce: "nonce-1",
+		id_token_expires_at: JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString()).exp,
+		tenant: TENANT,
+		session_id: "session-1",
+	};
+}
+
+async function openStore(input: BundleInput): Promise<{ dir: string; file: string; inner: Record<string, unknown> }> {
+	home = await fs.mkdtemp(path.join(os.tmpdir(), "vibe-oidc-test-"));
+	process.env.VIBE_HOME = home;
+	const file = path.join(home, "oidc_tokens.json");
+	const inner = bundle(input);
+	await fs.writeFile(file, JSON.stringify({ version: 1, entries: { [ENTRY_KEY]: JSON.stringify(inner) } }), {
+		mode: 0o600,
+	});
+	return { dir: home, file, inner };
+}
+
+describe("mistral vibe OIDC credential source", () => {
+	it("serves the stored ID token and writes a rotated refresh bundle back in place", async () => {
+		const now = Math.floor(Date.now() / 1000);
+		const expiredToken = idToken("sub-1", now + 10);
+		const { file } = await openStore({ idToken: expiredToken, refreshToken: "ory_rt_old" });
+		const freshToken = idToken("sub-1", now + 900);
+		let requestBody = "";
+		const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+			expect(String(input)).toBe("https://auth.mistral.ai/oauth2/token");
+			requestBody = String(init?.body);
+			return Response.json({
+				token_type: "Bearer",
+				access_token: "access-new",
+				id_token: freshToken,
+				refresh_token: "ory_rt_new",
+				expires_in: 2700,
+			});
+		}) as FetchImpl;
+		const source = mistralVibeOidcCredentialSource(fetchImpl);
+
+		const listed = await source.list();
+		expect(listed).toHaveLength(1);
+		expect(listed[0]?.credential.access).toBe(expiredToken);
+		expect(await readVibeOidcTenant()).toEqual({ organizationId: "org-1", workspaceId: "ws-1" });
+
+		const fetched = await source.fetch(listed[0]!.key);
+		expect(fetched?.access).toBe(freshToken);
+		expect(fetched?.expires).toBe((now + 900) * 1000);
+		const form = new URLSearchParams(requestBody);
+		expect(form.get("grant_type")).toBe("refresh_token");
+		expect(form.get("refresh_token")).toBe("ory_rt_old");
+		expect(form.get("client_id")).toBe(CLIENT_ID);
+		expect(form.has("scope")).toBe(false);
+
+		const stored = JSON.parse(await fs.readFile(file, "utf8"));
+		const inner = JSON.parse(stored.entries[ENTRY_KEY]);
+		expect(inner).toMatchObject({
+			id_token: freshToken,
+			access_token: "access-new",
+			refresh_token: "ory_rt_new",
+			id_token_expires_at: now + 900,
+			tenant: TENANT,
+			session_id: "session-1",
+			nonce: "nonce-1",
+		});
+		expect((await fs.stat(file)).mode & 0o777).toBe(0o600);
+	});
+
+	it("reuses a peer-rotated bundle instead of refreshing or overwriting it", async () => {
+		const now = Math.floor(Date.now() / 1000);
+		const { file } = await openStore({ idToken: idToken("sub-1", now - 1) });
+		const source = mistralVibeOidcCredentialSource((() => {
+			throw new Error("a peer's fresh token must not trigger a refresh");
+		}) as FetchImpl);
+		await source.list();
+		const peerToken = idToken("sub-1", now + 900);
+		await fs.writeFile(
+			file,
+			JSON.stringify({ version: 1, entries: { [ENTRY_KEY]: JSON.stringify(bundle({ idToken: peerToken })) } }),
+		);
+		const reused = await source.fetch("cli-oidc:v1");
+		expect(reused?.access).toBe(peerToken);
+
+		// A rotation that lands while our refresh is in flight wins the write-back too.
+		const raceHome = await openStore({ idToken: idToken("sub-1", now - 1) });
+		const racePeer = idToken("sub-1", now + 600);
+		const refreshed = idToken("sub-1", now + 900);
+		let calls = 0;
+		const raceSource = mistralVibeOidcCredentialSource((async () => {
+			calls++;
+			const peer = bundle({ idToken: racePeer, refreshToken: "ory_rt_peer" });
+			await fs.writeFile(
+				raceHome.file,
+				JSON.stringify({ version: 1, entries: { [ENTRY_KEY]: JSON.stringify(peer) } }),
+			);
+			return Response.json({
+				access_token: "access-race",
+				id_token: refreshed,
+				refresh_token: "ory_rt_race",
+				expires_in: 2700,
+			});
+		}) as FetchImpl);
+		await raceSource.list();
+		const winner = await raceSource.fetch("cli-oidc:v1");
+		expect(calls).toBe(1);
+		expect(winner?.access).toBe(racePeer);
+		const stored = JSON.parse(await fs.readFile(raceHome.file, "utf8"));
+		expect(JSON.parse(stored.entries[ENTRY_KEY]).id_token).toBe(racePeer);
+	});
+
+	it("reports a rejected refresh token as definitive without touching the store", async () => {
+		const now = Math.floor(Date.now() / 1000);
+		const { file } = await openStore({ idToken: idToken("sub-1", now - 1) });
+		const before = await fs.readFile(file, "utf8");
+		const source = mistralVibeOidcCredentialSource((async () =>
+			Response.json({ error: "invalid_grant" }, { status: 400 })) as FetchImpl);
+		const listed = await source.list();
+		await expect(source.fetch(listed[0]!.key)).rejects.toMatchObject({
+			kind: "token-refresh",
+			definitive: true,
+			provider: "mistral",
+		});
+		expect(await fs.readFile(file, "utf8")).toBe(before);
+	});
+});
