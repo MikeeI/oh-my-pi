@@ -467,7 +467,7 @@
 
 ### Fixed
 
-- Source checkouts started under Bun 1.5 no longer fail with `Export named 'streamSimple' not found` from the legacy pi-ai shim.
+- Source checkouts started under Bun 1.5 no longer fail with `Export named 'streamSimple' not found`, and legacy extensions resolve host packages as they did under Bun 1.4.
 
 ## [19.8.2] - 2026-12-18
 

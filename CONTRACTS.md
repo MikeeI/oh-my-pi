@@ -1169,19 +1169,20 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: live Main UI and headless prompt cases in `test/system-prompt-templates.test.ts`.
 - Proof: render both deployed template branches and interact with the actual TUI.
 
-### `MOMP-LEGACY-SHIM-SELF-IMPORT` — Source-mode startup under Bun 1.5
+### `MOMP-BUN15-LEGACY-RESOLVE` — Bun 1.4 legacy resolver dispatch under Bun 1.5
 
 - Disposition: `UPSTREAM-INTEGRIERT`.
-- Contract: source-mode `momp` (`bun packages/coding-agent/src/cli.ts`) and source test runs start under Bun 1.5.0 with a cold transpiler cache instead of failing with `Export named 'streamSimple' not found in module …/legacy-pi-ai-shim.ts`.
-- Cause: Bun 1.5.0 runs the legacy specifier `onResolve` hook for host-module imports, so the pi-ai shim's own `@oh-my-pi/pi-ai` import resolved back onto the shim and left its re-exports empty.
-- Owner: upstream `src/extensibility/plugins/legacy-pi-compat.ts#resolveLegacyPiSpecifier`, which declines a resolution that points back at its importer.
-- Coverage: npm-bundled installs resolve the shim through bundled virtual modules and were not affected.
-- Required action: remove the delta once upstream declines self-resolution or otherwise keeps shims off their own imports; propose it upstream only on explicit user instruction.
-- Upstream: https://github.com/can1357/oh-my-pi/issues/23416 (ISSUE-042) reports the Bun 1.5 hook-scope cause; the guard is cited there as a partial fix.
-- Proof: under Bun 1.5.0 with `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`, `sdk-model-selection` followed by `agent-session-retry-fallback` loads without the export error, and source-mode `-p` answers.
-- Proof: the 26 legacy-compat test files keep 179 passes under Bun 1.4.5.
-- Verification gap: CI pins Bun 1.4.5, which does not fire the hook there, so no permanent test reproduces the failure.
-- Verification gap: six legacy-compat tests (#15208 npm layout, #1474 legacy-scoped subpath fallback, #1674 sibling rewrite) still fail under Bun 1.5.0 for other reasons; tracked as ISSUE-042.
+- Contract: under Bun 1.5 the legacy specifier hook answers only package specifiers that end in a file extension (`@oh-my-pi/pi-ai/index.js`), as Bun 1.4 dispatched it; extensionless host imports, non-extension files, and `Bun.resolveSync` resolve natively.
+- Contract: source-mode `momp` (`bun packages/coding-agent/src/cli.ts`) and source test runs start under Bun 1.5 without `Export named 'streamSimple' not found in module …/legacy-pi-ai-shim.ts`.
+- Contract: TypeBox package roots reach the omptype facade only through extension source rewriting; no runtime TypeBox hook is registered.
+- Cause: Bun 1.5.0 calls runtime `onResolve` for every package name (oven-sh/bun#44833); a probe showed Bun 1.4.4 and 1.4.5 calling it only for package specifiers with a file extension, so upstream's extensionless hooks were inert until Bun 1.5.
+- Owner: upstream `src/extensibility/plugins/legacy-pi-compat.ts#resolveLegacyPiSpecifier` (extension gate) and `#installLegacyPiSpecifierShim` (no TypeBox hook).
+- Coverage: npm-bundled installs inline host packages; the installed bundle ran under Bun 1.5.0 before this delta.
+- Upstream: https://github.com/can1357/oh-my-pi/issues/23416 (ISSUE-042).
+- Required action: remove the delta once upstream adapts the legacy resolver to Bun 1.5; propose it upstream only on explicit user instruction.
+- Proof: the 26 legacy-compat test files pass 179/0 under Bun 1.4.4, 1.4.5, and 1.5.0, each with cold and warm transpiler caches.
+- Proof: under Bun 1.5.0 with `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`, `sdk-model-selection` plus `agent-session-retry-fallback` pass 299/0 and source-mode `-p` answers.
+- Verification gap: CI pins Bun 1.4.5, so only hosts running Bun 1.5 exercise the Bun 1.5 path of the contract test group.
 
 ### Experiments and non-contract artifacts
 

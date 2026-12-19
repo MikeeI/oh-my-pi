@@ -1007,13 +1007,6 @@ function clearLegacyPiResolutionCaches(): void {
 registerPluginCacheInvalidator(clearLegacyPiResolutionCaches);
 const PACKAGE_IMPORT_EXCLUDED = Symbol("packageImportExcluded");
 
-// Extensions importing TypeBox directly are redirected to omptype's TypeBox
-// facade, keeping legacy builders while producing callable omptype schemas at
-// the tool wire boundary. Submodules such as `@sinclair/typebox/compiler` are
-// intentionally not remapped: plugins relying on those TypeBox-only APIs must
-// vendor TypeBox directly.
-const TYPEBOX_SPECIFIER_FILTER = /^(?:@sinclair\/typebox|typebox)$/;
-
 // Compat-shim path resolution. In compiled-binary mode every bundled surface
 // is served through the `omp-legacy-pi-bundled:` virtual namespace (see the
 // bundled-module block above) — bunfs paths are unreachable on Bun 1.3.14+, so the
@@ -1292,6 +1285,10 @@ async function rewriteLegacyExtensionSource(
 				assertHostPiTuiSubpathResolved(remappedSpecifier, specifier, importerPath);
 			}
 		}
+		// Only the package roots are redirected to omptype's TypeBox facade, keeping
+		// legacy builders while producing callable omptype schemas at the tool wire
+		// boundary. Submodules such as `@sinclair/typebox/compiler` stay unremapped:
+		// plugins relying on those TypeBox-only APIs must vendor TypeBox directly.
 		if (!replacement && TYPEBOX_SHIM_PATH && (specifier === "typebox" || specifier === "@sinclair/typebox")) {
 			replacement = toImportSpecifier(TYPEBOX_SHIM_PATH);
 		}
@@ -2995,6 +2992,14 @@ function getLoader(path: string): "js" | "jsx" | "ts" | "tsx" {
 let isResolvingLegacyPiSpecifier = false;
 
 function resolveLegacyPiSpecifier(args: { path: string; importer: string }): LegacyPiResolveResult | undefined {
+	// Bun before 1.5 called runtime `onResolve` only for package specifiers ending
+	// in a file extension (`@oh-my-pi/pi-ai/index.js`); source rewriting owns every
+	// other legacy import. Bun 1.5 calls it for all package names from any importer,
+	// host modules and `Bun.resolveSync` included, which handed host code the pi-ai
+	// shim (#23416), so extensionless specifiers keep resolving natively.
+	if (!path.extname(args.path)) {
+		return undefined;
+	}
 	// A nested call comes from our own `Bun.resolveSync`: decline so Bun resolves
 	// natively from the directory that call chose (the host location first, so
 	// canonical imports keep landing on the host copy, not a plugin-local one).
@@ -3016,13 +3021,6 @@ function resolveLegacyPiSpecifier(args: { path: string; importer: string }): Leg
 	isResolvingLegacyPiSpecifier = true;
 	try {
 		const resolved = resolveRemappedLegacyPiSpecifier(remappedSpecifier, args);
-		// A shim re-exports the canonical package it replaces, so its own import of
-		// that package must resolve natively: answering with the shim itself leaves
-		// every re-export empty ("Export named 'streamSimple' not found"). Bun 1.5
-		// runs this hook for host-module imports, including the shim's.
-		if (resolved?.path === args.importer) {
-			return undefined;
-		}
 		// A canonical specifier that remaps to itself and already resolves to the
 		// same host file from its importer (host code, e.g. `/login` requiring
 		// `@oh-my-pi/pi-ai/index.js`) has nothing to rewrite: decline and let Bun
@@ -3079,10 +3077,6 @@ function resolveRemappedLegacyPiSpecifier(
 	}
 }
 
-function resolveTypeBoxSpecifier(): LegacyPiResolveResult | undefined {
-	return TYPEBOX_SHIM_PATH ? toLegacyPiResolveResult(TYPEBOX_SHIM_PATH) : undefined;
-}
-
 export function installLegacyPiSpecifierShim(): void {
 	if (isLegacyPiSpecifierShimInstalled) {
 		return;
@@ -3093,7 +3087,6 @@ export function installLegacyPiSpecifierShim(): void {
 		name: "omp:legacy-pi-shim",
 		setup(build) {
 			build.onResolve({ filter: LEGACY_PI_SPECIFIER_FILTER, namespace: "file" }, resolveLegacyPiSpecifier);
-			build.onResolve({ filter: TYPEBOX_SPECIFIER_FILTER, namespace: "file" }, resolveTypeBoxSpecifier);
 			build.onResolve({ filter: /^omp-legacy-pi-bundled:.+$/, namespace: "file" }, args =>
 				resolveBundledVirtualSpecifier(args.path),
 			);
