@@ -5891,9 +5891,11 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		// full settings budget table, including levels the user never set. Advisors
 		// call `settingsAwareStreamFn` directly so those unset levels stay off the
 		// request and the model keeps its own budget.
-		const resolveConversationStreamOptions = (streamOptions: SimpleStreamOptions | undefined): SimpleStreamOptions => ({
-				...streamOptions,
-				thinkingBudgets: streamOptions?.thinkingBudgets ?? cfgThinkingBudgets.get(settings),
+		const resolveConversationStreamOptions = (
+			streamOptions: SimpleStreamOptions | undefined,
+		): SimpleStreamOptions => ({
+			...streamOptions,
+			thinkingBudgets: streamOptions?.thinkingBudgets ?? cfgThinkingBudgets.get(settings),
 		});
 		const conversationStreamFn: StreamFn = (streamModel, context, streamOptions) =>
 			settingsAwareStreamFn(streamModel, context, resolveConversationStreamOptions(streamOptions));
@@ -6025,7 +6027,11 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				// projection, but must not promote sibling cache keys, redeem credits, dispatch, or warm the cache.
 				if (captureStreamFn) {
 					const captured = session.prepareConversationRequest(streamModel, context, streamOptions ?? {});
-					return captureStreamFn(streamModel, captured.context, resolveConversationStreamOptions(captured.options));
+					return captureStreamFn(
+						streamModel,
+						captured.context,
+						resolveConversationStreamOptions(captured.options),
+					);
 				}
 				// The loop checks the cap before each request, but a side request can finish
 				// in between: refuse here, as this run's refusal, before announcing a dispatch.
