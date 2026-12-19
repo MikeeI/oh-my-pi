@@ -35,7 +35,7 @@ import {
 import namespaceDocs from "../prompts/tools/mcp-namespace.md" with { type: "text" };
 import namespaceGroupDocs from "../prompts/tools/mcp-namespace-group.md" with { type: "text" };
 import namespaceHint from "../prompts/tools/mcp-namespace-hint.md" with { type: "text" };
-// @ts-expect-error Bun imports this JavaScript source as text instead of evaluating its module shape.
+// @ts-ignore Bun 1.4 types this text import as the JavaScript module and Bun 1.5 as a string; @ts-expect-error fails on 1.5.
 import namespaceJavascript from "./eval-namespace.js" with { type: "text" };
 import namespacePython from "./eval-namespace.py" with { type: "text" };
 import type { MCPManagerApi } from "./manager";

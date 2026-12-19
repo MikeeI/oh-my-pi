@@ -118,6 +118,7 @@ Paths starting with `src/` or `scripts/` are relative to `packages/coding-agent/
 | `MOMP-READ-TOKEN-COUNT` | `UPSTREAM-INTEGRIERT` | Exact Read token totals | `packages/agent/src/tokenizer.ts`, `src/session/agent-session.ts`, `src/tools/details/read.ts`, `src/tools/read-token.ts`, `src/ui/transcript/read-group.tsx`, `src/ui/styles/transcript/read-group.ts`, `src/ui/tools/read.tsx`, `src/ui/styles/tools/read.ts` |
 | `MOMP-TEXT-COLOR` | `UPSTREAM-INTEGRIERT` | Opt-in response foreground colors | `packages/tui/src/text/markdown/inline.ts`, `packages/tui/src/text/markdown/look.ts`, `packages/tui/src/text/markdown/render.ts`, `src/modes/settings.ts`, `src/modes/interactive-mode.ts`, `src/system-prompt.ts`, `src/sdk.ts` |
 | `MOMP-BUN15-LEGACY-RESOLVE` | `UPSTREAM-INTEGRIERT` | Bun 1.4 legacy resolver dispatch under Bun 1.5 | `src/extensibility/plugins/legacy-pi-compat.ts` |
+| `MOMP-BUN15-TYPECHECK` | `UPSTREAM-INTEGRIERT` | Type check under Bun 1.4 and 1.5 | `src/archive/prelude-definition.ts`, `src/commit/selective/prelude-definition.ts`, `src/disasm/prelude-definition.ts`, `src/eval/touch-hook/stage.ts`, `src/mcp/eval-namespaces.ts`, `src/ratchet/prelude-definition.ts`, `src/tools/browser/prelude-definition.ts`, `src/tools/computer/prelude-definition.ts`, `src/session/session-move-notice.ts` |
 
 ### Upstream Cutover and Delta Lifecycle
 

@@ -10,7 +10,7 @@ import type { ToolSession } from "../../sdk";
 import { redactUrlForLog } from "../../utils/redact-url";
 import { isActEnabled } from "../act/decide";
 import { withPreludeArguments } from "../prelude-arguments";
-// @ts-expect-error Bun imports this JavaScript source as text instead of evaluating its module shape.
+// @ts-ignore Bun 1.4 types this text import as the JavaScript module and Bun 1.5 as a string; @ts-expect-error fails on 1.5.
 import browserJavascript from "./prelude.js" with { type: "text" };
 import browserPython from "./prelude.py" with { type: "text" };
 import type { BrowserKind } from "./registry";

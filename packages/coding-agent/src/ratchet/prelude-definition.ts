@@ -8,7 +8,7 @@ import type { EvalPreludeContext, HostEvalPreludeDefinition } from "../eval/prel
 import { cfgRatchetEnabled } from "../tools/settings";
 import ratchetDocumentation from "../prompts/tools/ratchet.md" with { type: "text" };
 import type { ToolSession } from "../tools";
-// @ts-expect-error Bun imports this JavaScript source as text instead of evaluating its module shape.
+// @ts-ignore Bun 1.4 types this text import as the JavaScript module and Bun 1.5 as a string; @ts-expect-error fails on 1.5.
 import ratchetJavascript from "./prelude.js" with { type: "text" };
 import ratchetPython from "./prelude.py" with { type: "text" };
 import {

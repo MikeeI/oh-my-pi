@@ -13,7 +13,7 @@ import { cfgCommitEnabled } from "../../tools/settings";
 import { commitSelection } from "./apply";
 import { createDraft, type Draft, type ScopeSpec } from "./draft";
 import { ChangeJournal } from "./journal";
-// @ts-expect-error Bun imports this JavaScript source as text instead of evaluating its module shape.
+// @ts-ignore Bun 1.4 types this text import as the JavaScript module and Bun 1.5 as a string; @ts-expect-error fails on 1.5.
 import commitJavascript from "./prelude.js" with { type: "text" };
 import commitPython from "./prelude.py" with { type: "text" };
 import { formatPatchPreview } from "./preview";
