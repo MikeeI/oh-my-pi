@@ -1177,10 +1177,11 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: upstream `src/extensibility/plugins/legacy-pi-compat.ts#resolveLegacyPiSpecifier`, which declines a resolution that points back at its importer.
 - Coverage: npm-bundled installs resolve the shim through bundled virtual modules and were not affected.
 - Required action: remove the delta once upstream declines self-resolution or otherwise keeps shims off their own imports; propose it upstream only on explicit user instruction.
+- Upstream: not published; tracked as ISSUE-043.
 - Proof: under Bun 1.5.0 with `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`, `sdk-model-selection` followed by `agent-session-retry-fallback` loads without the export error, and source-mode `-p` answers.
 - Proof: the 26 legacy-compat test files keep 179 passes under Bun 1.4.5.
 - Verification gap: CI pins Bun 1.4.5, which does not fire the hook there, so no permanent test reproduces the failure.
-- Verification gap: six legacy-compat tests (#15208 npm layout, #1474 legacy-scoped subpath fallback, #1674 sibling rewrite) still fail under Bun 1.5.0 for other reasons.
+- Verification gap: six legacy-compat tests (#15208 npm layout, #1474 legacy-scoped subpath fallback, #1674 sibling rewrite) still fail under Bun 1.5.0 for other reasons; tracked as ISSUE-042.
 
 ### Experiments and non-contract artifacts
 
