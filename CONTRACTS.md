@@ -973,6 +973,12 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: `packages/ai/test/mistral-usage.test.ts` (tenant headers and login identity on the usage report).
 - Proof: attributed `mistral` completion with the refreshed live Vibe session returns 200 and moves `vibe_budget.usage_percentage` while `api_budget.usage_percentage` holds.
 - Verification gap: refresh-token lifetime and server-side session limits are only known to the identity provider.
+- Measured (2026-12-19, one organization, attributed ID-token completions): `x-ratelimit-limit-tokens-minute` varies per model.
+  It is 33,333 for `mistral-small-latest` and `magistral-small-latest`, 500,000 for `mistral-medium-latest`, `magistral-medium-latest`, `devstral-*`, and `mistral-vibe-cli-latest`, 570,000 for `codestral-latest` (90 requests per minute), and 470,000 for `ministral-8b-latest` (320 requests per minute).
+- Measured: a MOMP turn of about 35K prompt tokens exhausts the 33,333 budget, so consecutive turns on those small models receive 429 without `Retry-After` until the minute window frees.
+- Measured: `mistral-large-latest` answers 403 `This model is not available in your subscription tier`.
+- Verification gap: Mistral states that Free and Pro Vibe unlock different models and allowances.
+  Whether the per-model TPM limits and the model gate differ by plan, and whether Mistral enforces them per plan, is unverified because only one organization was measured.
 
 ### `MOMP-STATS-SUMMARY` — Multi-range CLI usage overview
 
