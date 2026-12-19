@@ -7,6 +7,10 @@
 - A `models.yml` Mistral override that sets `compat.extraBody.metadata.call_source: vibe_code` now uses the local Mistral Vibe CLI OIDC session for `mistral` automatically, refreshing it through the Vibe token store.
 - `omp auth-broker serve` now serves the Vibe CLI OIDC login under that same `models.yml` marker, so broker clients can use the Vibe allowance while the broker owns token refresh.
 
+### Fixed
+
+- Source checkouts started under Bun 1.5 no longer fail with `Export named 'streamSimple' not found` from the legacy pi-ai shim.
+
 ## [19.8.2] - 2026-12-18
 
 ### Added

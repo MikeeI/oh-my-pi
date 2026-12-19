@@ -3009,6 +3009,13 @@ function resolveLegacyPiSpecifier(args: { path: string; importer: string }): Leg
 	isResolvingLegacyPiSpecifier = true;
 	try {
 		const resolved = resolveRemappedLegacyPiSpecifier(remappedSpecifier, args);
+		// A shim re-exports the canonical package it replaces, so its own import of
+		// that package must resolve natively: answering with the shim itself leaves
+		// every re-export empty ("Export named 'streamSimple' not found"). Bun 1.5
+		// runs this hook for host-module imports, including the shim's.
+		if (resolved?.path === args.importer) {
+			return undefined;
+		}
 		// A canonical specifier that remaps to itself and already resolves to the
 		// same host file from its importer (host code, e.g. `/login` requiring
 		// `@oh-my-pi/pi-ai/index.js`) has nothing to rewrite: decline and let Bun
