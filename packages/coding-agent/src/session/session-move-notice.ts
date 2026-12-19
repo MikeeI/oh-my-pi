@@ -37,7 +37,8 @@ export function isEmptySession(session: Pick<AgentSession, "messages" | "isStrea
 
 /** Render the model-facing notice text for a move. */
 export function renderSessionMoveNotice(details: SessionMoveDetails): string {
-	return prompt.render(moveNoticeTemplate, details).trim();
+	// Spread: Bun 1.5's checker rejects an interface for the `Record<string, unknown>` context.
+	return prompt.render(moveNoticeTemplate, { ...details }).trim();
 }
 
 /**

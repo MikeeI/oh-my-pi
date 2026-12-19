@@ -35,6 +35,8 @@ Impact [S]: upstream CI pins Bun 1.4.5 (`.github/workflows/ci.yml:251`), so CI d
 - [O] Self-import guard on `personal@0c7fcf473b` (identical resolver code): Bun 1.5.0 → 173 pass / 6 fail, cold and warm cache; Bun 1.4.5 → 179/0; the six are the #15208, #1474, and #1674 cases above.
 - [O] Extension gate on `personal` (`MOMP-BUN15-LEGACY-RESOLVE`): `resolveLegacyPiSpecifier` declines extensionless specifiers and no TypeBox root hook is registered; the 26 legacy-compat files pass 179/0 under Bun 1.4.4, 1.4.5, and 1.5.0 with cold and warm caches; the `sdk-model-selection` pair passes 299/0 and source `-p` answers under Bun 1.5.0.
 - [O] Removing both extensionless hooks entirely broke `legacy-pi-canonical-require.test.ts` "keeps a plugin's canonical subpath import on the host copy, not a plugin-local install" under every Bun version, because Bun 1.4 does dispatch `@oh-my-pi/pi-ai/index.js`.
+- [O] #23416 (checked 2026-12-19): `roboomp` reproduced it, labels `bug`, `cli`, `prio:p2`, `sdk`, `triaged`, and pushed fix `3205060a3f` on `upstream/farm/399f39c5/fix-bun-15-legacy-pi-resolver`; it scopes the legacy and TypeBox hooks to importers in the loaded extension graph and rewrites `legacy-pi-canonical-require.test.ts`; not yet on `upstream/main`.
+- [O] A follow-up comment with the traced Bun 1.4 dispatch rule was drafted and not posted: upstream's fix already resolves the report, so it would add no maintainer-relevant fact.
 
 ## Bug-Reproduction
 
@@ -76,9 +78,9 @@ None.
 
 ## Next-Action
 
-Summary: Await maintainer decision
-Action: Read new maintainer replies on #23416; if a fix is discussed, offer the traced Bun 1.4 dispatch rule only after the user approves an exact comment.
-Done-When: A maintainer decision, linked fix, or closure is recorded.
+Summary: Await upstream fix merge
+Action: When `3205060a3f` or its successor reaches `upstream/main`, replace `MOMP-BUN15-LEGACY-RESOLVE` with the upstream owner and archive this record as Fixed-Elsewhere.
+Done-When: The fork delta is removed and the upstream fix passes the 26 legacy-compat files under Bun 1.4.5 and 1.5.0.
 
 ## Publication-Draft
 
