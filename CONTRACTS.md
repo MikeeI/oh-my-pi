@@ -1169,6 +1169,19 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: live Main UI and headless prompt cases in `test/system-prompt-templates.test.ts`.
 - Proof: render both deployed template branches and interact with the actual TUI.
 
+### `MOMP-LEGACY-SHIM-SELF-IMPORT` — Source-mode startup under Bun 1.5
+
+- Disposition: `UPSTREAM-INTEGRIERT`.
+- Contract: source-mode `momp` (`bun packages/coding-agent/src/cli.ts`) and source test runs start under Bun 1.5.0 with a cold transpiler cache instead of failing with `Export named 'streamSimple' not found in module …/legacy-pi-ai-shim.ts`.
+- Cause: Bun 1.5.0 runs the legacy specifier `onResolve` hook for host-module imports, so the pi-ai shim's own `@oh-my-pi/pi-ai` import resolved back onto the shim and left its re-exports empty.
+- Owner: upstream `src/extensibility/plugins/legacy-pi-compat.ts#resolveLegacyPiSpecifier`, which declines a resolution that points back at its importer.
+- Coverage: npm-bundled installs resolve the shim through bundled virtual modules and were not affected.
+- Required action: remove the delta once upstream declines self-resolution or otherwise keeps shims off their own imports; propose it upstream only on explicit user instruction.
+- Proof: under Bun 1.5.0 with `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`, `sdk-model-selection` followed by `agent-session-retry-fallback` loads without the export error, and source-mode `-p` answers.
+- Proof: the 26 legacy-compat test files keep 179 passes under Bun 1.4.5.
+- Verification gap: CI pins Bun 1.4.5, which does not fire the hook there, so no permanent test reproduces the failure.
+- Verification gap: six legacy-compat tests (#15208 npm layout, #1474 legacy-scoped subpath fallback, #1674 sibling rewrite) still fail under Bun 1.5.0 for other reasons.
+
 ### Experiments and non-contract artifacts
 
 Changelogs, formatting-only commits, test migrations, proposals, and experiments do not justify runtime retention.
