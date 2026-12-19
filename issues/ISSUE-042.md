@@ -1,58 +1,61 @@
 # ISSUE-042 — Legacy compat: Bun 1.5 runs the legacy specifier hook for host and non-extension resolution
 
-State: Investigating
-Authorized-Work: Not-Selected
-Publication-Target: Not-Selected
-External-Reference: Not published.
+State: Submitted
+Authorized-Work: Research-and-Reporting
+Publication-Target: New-issue
+External-Reference: https://github.com/can1357/oh-my-pi/issues/23416
 Contribution-Priority: Medium
-Root-Cause-Confidence: Medium
+Root-Cause-Confidence: High
 Finding-Category: Correctness
 Created: 2026-12-19
 Updated: 2026-12-19
-Source: `upstream/main@f65d3e87e8`
+Source: `upstream/main@a3e556145b`
 
 ## Root-Cause
 
-Root-Cause [S]: `installLegacyPiSpecifierShim()` registers a process-wide `Bun.plugin` whose `onResolve` hook remaps every `file`-namespace `@(scope)/pi-*` specifier, and the module relies on Bun not running it for transitive or host resolution (`legacy-pi-compat.ts:31`).
-Trigger [O]: Bun 1.5.0 runs the hook for host `Bun.resolveSync` calls and plain `import()` graphs after installation, so host code and non-extension files receive extension-only answers.
-Boundary [A]: the three failure groups below share this trigger; whether one host-importer rule fixes all of them is not yet proven.
+Root-Cause [S]: `installLegacyPiSpecifierShim()` registers a process-wide `Bun.plugin` whose `onResolve` hook answers the bare `@oh-my-pi/pi-ai` root with `legacy-pi-ai-shim.ts` for every importer, and the module relies on Bun not running it for host resolution (`legacy-pi-compat.ts:31`).
+Trigger [S]: Bun 1.5.0 calls a broad runtime-plugin `onResolve` for package names too (https://bun.sh/blog/release-notes/bun-v1.5.0, oven-sh/bun#44833), so host imports and host `Bun.resolveSync` calls receive extension-only answers.
+Consequence [O]: the shim's own `@oh-my-pi/pi-ai` import resolves back onto the shim and empties its re-exports (`Export named 'streamSimple' not found`); ISSUE-043 recorded this consequence before it was merged here.
+Boundary [A]: the #1474 and #1674 failure mechanisms are inferred from their errors, not traced; whether one host-importer rule fixes every group is unproven.
 
 ## Reach-and-Impact
 
-Reach [O]: source checkouts, source-link installs, and test processes under Bun 1.5.0; cold and warm transpiler caches fail alike.
-Reach [S]: npm-bundled installs and compiled binaries serve host packages through bundled virtual modules; runtime impact there was not measured.
-Impact [O]: six legacy-compat tests fail under Bun 1.5.0 and pass under Bun 1.4.5 (with ISSUE-043's guard applied: 173 pass / 6 fail vs 179 pass / 0 fail).
-Impact [A]: upstream CI pins Bun 1.4.5, so the failures surface only when CI or contributors move to Bun 1.5.
+Reach [O]: source checkouts, source-link installs, and test processes under Bun 1.5.0.
+Reach [S]: npm-bundled installs and compiled binaries serve host packages through bundled virtual modules; not tested.
+Impact [O]: source startup aborts with the `streamSimple` SyntaxError; the 26 legacy-compat test files drop from 179/0 (Bun 1.4.5) to 142 pass, 16 fail, 3 errors (Bun 1.5.0).
+Impact [S]: upstream CI pins Bun 1.4.5 (`.github/workflows/ci.yml:251`), so CI does not show it yet.
 
 ## Evidence
 
-- [O] `test/extensibility/legacy-pi-package-layout.test.ts` (#15208, four cases): `Bundled Pi package manifest not found for @oh-my-pi/pi-ai (resolved to …/src/extensibility/legacy-pi-ai-shim.ts)`; `scripts/legacy-pi-virtual-module.ts:161` receives the shim from host resolution instead of the pi-ai entry.
-- [O] `test/extensibility/legacy-pi-ai-type-remap.test.ts` "falls back to legacy-scoped subpath peers for direct plugin imports" (#1474): `Export named 'marker' not found in module '…/packages/ai/src/registry/oauth/index.ts'`; the host entry answers where the legacy-scoped peer should; the case passes alone and fails in the full file.
+- [S] `packages/coding-agent/src/extensibility/plugins/legacy-pi-compat.ts:1156` maps `${CANONICAL_PI_SCOPE}/pi-ai` to `LEGACY_PI_AI_SHIM_PATH`; `resolveLegacyPiSpecifier` (`:2991`) declines only when native resolution equals its answer (`:3016`); `:3061` registers the hook; `extensions/loader.ts:66` installs it at module load.
+- [S] `packages/coding-agent/src/extensibility/legacy-pi-ai-shim.ts:29` imports `streamSimple` from `@oh-my-pi/pi-ai`; `:138` is `export * from "@oh-my-pi/pi-ai"`.
+- [O] `test/extensibility/legacy-pi-package-layout.test.ts` (#15208, four cases): `Bundled Pi package manifest not found for @oh-my-pi/pi-ai (resolved to …/legacy-pi-ai-shim.ts)` from `scripts/legacy-pi-virtual-module.ts:161`.
+- [O] `test/extensibility/legacy-pi-ai-type-remap.test.ts` "falls back to legacy-scoped subpath peers for direct plugin imports" (#1474): `Export named 'marker' not found in module '…/packages/ai/src/registry/oauth/index.ts'`; passes alone, fails in the full file.
 - [O] `test/extensibility/legacy-pi-inplace-load.test.ts` "does not rewrite sibling files outside the loaded extension's import graph" (#1674): the unrelated sibling's `@earendil-works/pi-ai` import resolves instead of rejecting.
-- [S] `packages/coding-agent/src/extensibility/plugins/legacy-pi-compat.ts:3061` registers the hook; `extensions/loader.ts:66` runs it at module load.
+- [O] Self-import guard on `personal@0c7fcf473b` (identical resolver code): Bun 1.5.0 → 173 pass / 6 fail, cold and warm cache; Bun 1.4.5 → 179/0; the six are the #15208, #1474, and #1674 cases above.
 
 ## Bug-Reproduction
 
-Environment: `personal@0c7fcf473b` (upstream v19.8.2 base plus the ISSUE-043 guard), Bun 1.5.0 (`9749a871a`) and Bun 1.4.5, Ubuntu 24.04.
-Reproduction: run the 26 test files under `packages/coding-agent/test` that reference `legacy-pi-compat`, `legacy-pi-ai-shim`, or `installLegacyPiSpecifierShim`, with `bun test … --timeout 60000`.
-Actual [O]: Bun 1.5.0 → 173 pass / 6 fail (cold and warm cache); Bun 1.4.5 → 179 pass / 0 fail.
+Environment: clean worktree of `upstream/main@a3e556145b`, Linux x64 (Ubuntu 24.04), `bun install --frozen-lockfile`, native addon copied from `personal` (no `crates/` change since `228372bd48`), Bun 1.5.0 (`9749a871a`) and Bun 1.4.5, `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`.
+Reproduction: `bun packages/coding-agent/src/cli.ts -p --no-session "Reply with: OK"`; `bun test packages/coding-agent/test/sdk-model-selection.test.ts packages/coding-agent/test/agent-session-retry-fallback.test.ts`; `bun test` on the 26 legacy-compat files.
+Actual [O]: Bun 1.5.0 → CLI `streamSimple` SyntaxError; pair 90 pass / 1 fail; set 142 pass / 16 fail / 3 errors (10 × `streamSimple`, 4 × manifest error). Bun 1.4.5 → pair 294/0; set 179/0.
 Expected: equal results under both Bun versions.
 
 ## Prior-Art
 
-Coverage: upstream issues and PRs searched for `Bun 1.5`, `bun 1.5.0`, `onResolve legacy`, `15208`, and `1474 subpath`; checked=2026-12-19.
-Gaps: Bun 1.5.0 release notes for the `onResolve` scope change were not read.
+Coverage: upstream issues and PRs searched for `Bun 1.5`, `bun 1.5.0`, `legacy-pi-ai-shim`, `Export named not found shim`, `onResolve legacy`, `15208`, and `1474 subpath`; Bun 1.5.0 release notes read; checked=2026-12-19.
+Gaps: Bun sources for oven-sh/bun#44833 not read.
 
 - [#15208](https://github.com/can1357/oh-my-pi/issues/15208), [#18733](https://github.com/can1357/oh-my-pi/pull/18733) — Closed npm-layout collection issue and its merged fix; the failing cases pin that fix, not this trigger.
 - [#1474](https://github.com/can1357/oh-my-pi/issues/1474) — Closed compiled-binary legacy-scope issue; its fallback case now fails under Bun 1.5.0.
-- ISSUE-043 — Same trigger; the shim self-import case has a verified guard.
+- ISSUE-043 (archived, Superseded) — the self-import consequence and its guard.
 
-Contribution fit: no thread owns Bun 1.5 compatibility; a new issue fits once the mechanism per failure group is confirmed.
+Contribution fit: no thread owned Bun 1.5 compatibility; `CONTRIBUTING.md` routes reports without own implementation to issues.
 
 ## Proposed-Change
 
-Restrict package-root overrides to extension importers: decline the hook when the importer is a host module, restoring the Bun 1.4.5 resolution semantics.
-Confirm per failure group that this rule fixes it before choosing the final shape.
+Restrict package-root overrides to extension importers so host imports resolve natively, as under Bun 1.4.5.
+The self-import guard (`personal@0c7fcf473b`, `MOMP-LEGACY-SHIM-SELF-IMPORT`) removes only the startup crash.
 
 ## Scope-and-Constraints
 
@@ -63,15 +66,97 @@ Confirm per failure group that this rule fixes it before choosing the final shap
 ## Verification
 
 - The 26 legacy-compat test files pass under Bun 1.5.0 with cold and warm caches and stay at 179/0 under Bun 1.4.5.
+- Source startup under Bun 1.5.0 with a cold cache answers `-p`.
 
 ## Publication-Blockers
 
-- The failure mechanism of the #1474 and #1674 cases is inferred from their errors, not traced.
-- Bun 1.5.0's change to `onResolve` scope is not confirmed from Bun sources or release notes.
-- Authorized-Work and Publication-Target are not selected.
+None.
 
 ## Next-Action
 
-Summary: Trace three failure mechanisms
-Action: Trace the #15208, #1474, and #1674 failures under Bun 1.5.0 to the hook call that answers each, and test a host-importer decline against all 26 files.
-Done-When: Each group has an observed mechanism and the decline's result under both Bun versions is recorded.
+Summary: Await maintainer decision
+Action: Read new maintainer replies on #23416 and answer only requested facts or questions.
+Done-When: A maintainer decision, linked fix, or closure is recorded.
+
+## Publication-Draft
+
+Target: New issue in `can1357/oh-my-pi`, bug-report form order, no labels; approved by the user on 2026-12-19.
+Title: Bun 1.5: legacy pi resolver hook now handles host imports; source startup fails with `Export named 'streamSimple' not found`
+
+````markdown
+### Description
+
+Under Bun 1.5.0, omp started from a source checkout fails at startup with `SyntaxError: Export named 'streamSimple' not found in module '…/legacy-pi-ai-shim.ts'`.
+
+Bun 1.5.0 changed runtime plugins: an `onResolve` hook with a broad filter is now also called for package names ([release notes](https://bun.sh/blog/release-notes/bun-v1.5.0), oven-sh/bun#44833). `installLegacyPiSpecifierShim()` registers a process-wide `Bun.plugin` when [`extensions/loader.ts`](https://github.com/can1357/oh-my-pi/blob/a3e556145b/packages/coding-agent/src/extensibility/extensions/loader.ts#L66) loads, and [`resolveLegacyPiSpecifier`](https://github.com/can1357/oh-my-pi/blob/a3e556145b/packages/coding-agent/src/extensibility/plugins/legacy-pi-compat.ts#L2991) answers the bare `@oh-my-pi/pi-ai` root with `legacy-pi-ai-shim.ts` for every importer ([L1156](https://github.com/can1357/oh-my-pi/blob/a3e556145b/packages/coding-agent/src/extensibility/plugins/legacy-pi-compat.ts#L1156)). Host imports now go through that hook as well, including the shim's own `import { streamSimple } from "@oh-my-pi/pi-ai"` and `export * from "@oh-my-pi/pi-ai"` ([L29](https://github.com/can1357/oh-my-pi/blob/a3e556145b/packages/coding-agent/src/extensibility/legacy-pi-ai-shim.ts#L29), [L138](https://github.com/can1357/oh-my-pi/blob/a3e556145b/packages/coding-agent/src/extensibility/legacy-pi-ai-shim.ts#L138)). Those resolve back onto the shim, so its re-exports are empty. The comment at [legacy-pi-compat.ts L31](https://github.com/can1357/oh-my-pi/blob/a3e556145b/packages/coding-agent/src/extensibility/plugins/legacy-pi-compat.ts#L31) records the earlier assumption that `onResolve` does not fire for these imports.
+
+CI pins Bun 1.4.5, so this does not show up there yet. npm-bundled installs and compiled binaries serve host packages through `omp-legacy-pi-bundled:` virtual modules; I did not test them.
+
+### Steps to Reproduce
+
+On `main` at a3e556145b, Linux x64, after `bun install --frozen-lockfile`, with `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`:
+
+1. `bun packages/coding-agent/src/cli.ts -p --no-session "Reply with: OK"`
+2. `bun test packages/coding-agent/test/sdk-model-selection.test.ts packages/coding-agent/test/agent-session-retry-fallback.test.ts`
+3. `bun test` on the 26 files under `packages/coding-agent/test` that reference `legacy-pi-compat`, `legacy-pi-ai-shim`, or `installLegacyPiSpecifierShim`
+
+| Bun | Step 1 | Step 2 | Step 3 |
+| --- | --- | --- | --- |
+| 1.4.5 | not run | 294 pass, 0 fail | 179 pass, 0 fail |
+| 1.5.0 | `streamSimple` SyntaxError | 90 pass, 1 fail (`streamSimple` SyntaxError) | 142 pass, 16 fail, 3 errors |
+
+With a warm transpiler cache, steps 1 and 2 fail intermittently.
+
+### Expected Behavior
+
+Source startup and the legacy-compat tests behave as under Bun 1.4.5: host imports of `@oh-my-pi/pi-ai` resolve to the pi-ai package, and only legacy extension graphs receive the shim.
+
+### Error Output
+
+```shell
+SyntaxError: Export named 'streamSimple' not found in module '…/packages/coding-agent/src/extensibility/legacy-pi-ai-shim.ts'.
+error: Bundled Pi package manifest not found for @oh-my-pi/pi-ai (resolved to …/packages/coding-agent/src/extensibility/legacy-pi-ai-shim.ts)
+```
+
+In step 3 under Bun 1.5.0, the first message appears 10 times and the second 4 times (the #15208 layout tests: [`scripts/legacy-pi-virtual-module.ts` L161](https://github.com/can1357/oh-my-pi/blob/a3e556145b/packages/coding-agent/scripts/legacy-pi-virtual-module.ts#L161) gets the shim from host resolution).
+
+### Platform
+
+Linux
+
+### omp version
+
+omp/19.8.2 (source checkout at a3e556145b)
+
+### Bun version
+
+1.5.0 (9749a871a); control: 1.4.5
+
+### Area
+
+Extensions / Plugins
+
+### Additional context
+
+A guard alone does not look sufficient. Declining a resolution that points back at its importer in `resolveLegacyPiSpecifier` (`if (resolved?.path === args.importer) return undefined;`) removes the startup crash, and step 3 then goes to 173 pass, 6 fail under Bun 1.5.0 (still 179/0 under 1.4.5). I measured this on a fork branch with identical resolver code. The six remaining failures also receive host or shim answers:
+
+- 4 × #15208 layout tests: the manifest error above.
+- "falls back to legacy-scoped subpath peers for direct plugin imports" (#1474): `Export named 'marker' not found in module '…/packages/ai/src/registry/oauth/index.ts'`.
+- "does not rewrite sibling files outside the loaded extension's import graph" (#1674): the unrelated sibling's `@earendil-works/pi-ai` import resolves instead of rejecting.
+
+Restricting the package-root overrides to extension importers may be the more complete direction. I have not verified it.
+
+Would you rather have the hook decline host importers, or keep source checkouts on Bun 1.4.x until the resolver is adapted?
+
+I searched issues and pull requests for "Bun 1.5", "legacy-pi-ai-shim", "onResolve", and the error text. #1474 and #15208 (both closed) cover other resolution paths, and I found no duplicate. I am reporting this finding only and am not currently proposing a pull request.
+
+### Disclosure
+
+Investigated thoroughly with Claude Opus 5.5 (medium reasoning effort), using [Oh My Pi](https://github.com/can1357/oh-my-pi) as the agent framework.
+
+This report is not generic or unreviewed AI-generated output. Its claims were checked against the cited evidence, and it includes the relevant detail intended to help maintainers resolve the issue.
+
+If reports like this are not useful to the project, please let me know and I will refrain from submitting similar ones. My intent is to help without wasting maintainer time or energy or discouraging their work.
+
+Thank you for your work.
+````
