@@ -1,6 +1,6 @@
 # ISSUE-043 — Legacy compat: the pi-ai shim's own import resolves back onto the shim under Bun 1.5
 
-State: Investigating
+State: Archived
 Authorized-Work: Not-Selected
 Publication-Target: Not-Selected
 External-Reference: Not published.
@@ -68,12 +68,17 @@ Fork delta `0c7fcf473b` on `personal` implements exactly this guard (7 lines, co
 
 ## Publication-Blockers
 
-- Authorized-Work and Publication-Target are not selected.
-- The fix exists only as a fork delta on `personal`; no `fix/issue-043` branch on `upstream/main` exists.
-- Whether ISSUE-042's host-importer fix supersedes this guard is undecided.
+None.
 
 ## Next-Action
 
-Summary: Select contribution path
-Action: Ask the user to select Authorized-Work and Publication-Target, and whether this guard ships alone or inside ISSUE-042's fix.
-Done-When: Authorized-Work, Publication-Target, and the ISSUE-042 relationship are recorded.
+Summary: —
+Action: None.
+Done-When: None.
+
+## Archive
+
+Archive-Reason: Superseded
+Detail: None.
+Evidence: The Bun 1.5.0 release notes (https://bun.sh/blog/release-notes/bun-v1.5.0, oven-sh/bun#44833) show that runtime `onResolve` now fires for package names, the single cause behind this defect and ISSUE-042's failures; ISSUE-042 owns the combined report https://github.com/can1357/oh-my-pi/issues/23416, which carries this guard as a partial-fix data point.
+Checked: 2026-12-19

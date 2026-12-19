@@ -29,8 +29,7 @@ Next finding ID: ISSUE-044
 | [ISSUE-034](issues/ISSUE-034.md) | Compaction: the grace-cap pass aborts a running remote speculation and re-sends it | Submitted | Pull-Request-Implementation | New-pull-request | High | Approve rebased PR push | https://github.com/can1357/oh-my-pi/pull/20201 |
 | [ISSUE-038](issues/ISSUE-038.md) | Startup: a cold built-in account default starts on another provider when no local discovery provider is enabled | Investigating | Not-Selected | Not-Selected | Medium | Select contribution path | Not published. |
 | [ISSUE-041](issues/ISSUE-041.md) | Prompt migration: legacy list blocks are unsupported | Implementing | Pull-Request-Implementation | Not-Selected | Medium | Finish prior art and checks | Not published. |
-| [ISSUE-042](issues/ISSUE-042.md) | Legacy compat: Bun 1.5 runs the legacy specifier hook for host and non-extension resolution | Investigating | Not-Selected | Not-Selected | Medium | Trace three failure mechanisms | Not published. |
-| [ISSUE-043](issues/ISSUE-043.md) | Legacy compat: the pi-ai shim's own import resolves back onto the shim under Bun 1.5 | Investigating | Not-Selected | Not-Selected | Medium | Select contribution path | Not published. |
+| [ISSUE-042](issues/ISSUE-042.md) | Legacy compat: Bun 1.5 runs the legacy specifier hook for host and non-extension resolution | Submitted | Research-and-Reporting | New-issue | Medium | Await maintainer decision | https://github.com/can1357/oh-my-pi/issues/23416 |
 
 ## Archived-Findings
 
@@ -62,3 +61,4 @@ Next finding ID: ISSUE-044
 | [ISSUE-037](issues/archive/ISSUE-037.md) | LSP: servers without `$/progress` hold every project-load wait for the 15 s fallback | Pull-Request-Implementation | New-pull-request | Medium | Merged | https://github.com/can1357/oh-my-pi/pull/20204 |
 | [ISSUE-039](issues/archive/ISSUE-039.md) | Fallback chains: a known model of the wrong kind is reported only after discovery settles | Not-Selected | Not-Selected | Low | Not-Worth-Pursuing | Not published. |
 | [ISSUE-040](issues/archive/ISSUE-040.md) | TUI: a running tool card taller than its viewport allocation collapses to a 2-row stub over blank rows | Research-and-Reporting | Existing-pull-request-comment | Medium | Fixed-Elsewhere | https://github.com/can1357/oh-my-pi/pull/20642#issuecomment-7222573267 |
+| [ISSUE-043](issues/archive/ISSUE-043.md) | Legacy compat: the pi-ai shim's own import resolves back onto the shim under Bun 1.5 | Not-Selected | Not-Selected | Medium | Superseded | Not published. |
