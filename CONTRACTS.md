@@ -355,6 +355,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: upstream `src/session/agent-session.ts#AgentSession.prepareConversationRequest` shapes Main request options and context.
   It covers the prompt cache key, reasoning policy including `omitDemotedReasoning`, and the `persistent` effort projection.
 - Owner: `src/sdk.ts` routes offline capture through that owner, so first-message previews and wire hashes carry the dispatched controls.
+- Coverage: upstream v19.8.4 moves Kimi format into `createSettingsAwareStreamFn` and adds the settings budget table only through `conversationStreamFn`.
+- Required action: build capture options with that conversation path's `resolveConversationStreamOptions`, so previews carry the same budgets as the main turn.
 - Implementation constraint: capture skips task-sibling cache-key promotion, fallback-credit redemption, dispatch, and cache warming.
 - Owner: `src/sdk.ts#CreateAgentSessionOptions.uiPromptPreview` renders `hasUI`-gated Main prompt inputs without UI runtime behavior.
 - Implementation constraint: inspection keeps `hasUI` false because it also drives LSP warmup, MCP deferral, and model fallback.
@@ -950,6 +952,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `packages/ai/src/providers/mistral-vibe-attribution.ts`, applied from `packages/ai/src/providers/openai-completions.ts`.
 - Reason: Mistral routes a completion to the Vibe allowance only on that body marker; the credential's origin and the User-Agent are not consulted.
 - Implementation constraint: the opt-in must stay in operator `models.yml`, never in `providers/mistral.kdl`, so a fork default cannot reroute other credentials' billing.
+- Contract: attributed requests omit `X-Stainless-Timeout`, which the Vibe CLI never sends.
+- Coverage: upstream v19.8.4 removes the `omitStainlessTimeoutHeader` stream option with the Factory Droid provider; `isVibeAttribution` alone now drops the header.
 - Proof: one attributed request moves `vibe_budget.usage_percentage` while `api_budget.usage_percentage` holds.
 - Verification gap: attribution is undocumented Mistral behavior; it can change without notice.
 
