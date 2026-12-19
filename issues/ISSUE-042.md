@@ -16,7 +16,7 @@ Source: `upstream/main@a3e556145b`
 Root-Cause [S]: `installLegacyPiSpecifierShim()` registers a process-wide `Bun.plugin` whose `onResolve` hook answers the bare `@oh-my-pi/pi-ai` root with `legacy-pi-ai-shim.ts` for every importer, and the module relies on Bun not running it for host resolution (`legacy-pi-compat.ts:31`).
 Trigger [S]: Bun 1.5.0 calls a broad runtime-plugin `onResolve` for package names too (https://bun.sh/blog/release-notes/bun-v1.5.0, oven-sh/bun#44833), so host imports and host `Bun.resolveSync` calls receive extension-only answers.
 Consequence [O]: the shim's own `@oh-my-pi/pi-ai` import resolves back onto the shim and empties its re-exports (`Export named 'streamSimple' not found`); ISSUE-043 recorded this consequence before it was merged here.
-Boundary [A]: the #1474 and #1674 failure mechanisms are inferred from their errors, not traced; whether one host-importer rule fixes every group is unproven.
+Dispatch [O]: a probe registering the same filter shape showed Bun 1.4.4 and 1.4.5 calling runtime `onResolve` only for package specifiers ending in a file extension (`pkg/index.js`, `pkg/sub.js`), never for `pkg`, `pkg/sub`, `Bun.resolveSync`, or CJS `require` of extensionless names; Bun 1.5.0 called it for all of them, so upstream's extensionless hooks were inert until Bun 1.5.
 
 ## Reach-and-Impact
 
@@ -33,6 +33,8 @@ Impact [S]: upstream CI pins Bun 1.4.5 (`.github/workflows/ci.yml:251`), so CI d
 - [O] `test/extensibility/legacy-pi-ai-type-remap.test.ts` "falls back to legacy-scoped subpath peers for direct plugin imports" (#1474): `Export named 'marker' not found in module '…/packages/ai/src/registry/oauth/index.ts'`; passes alone, fails in the full file.
 - [O] `test/extensibility/legacy-pi-inplace-load.test.ts` "does not rewrite sibling files outside the loaded extension's import graph" (#1674): the unrelated sibling's `@earendil-works/pi-ai` import resolves instead of rejecting.
 - [O] Self-import guard on `personal@0c7fcf473b` (identical resolver code): Bun 1.5.0 → 173 pass / 6 fail, cold and warm cache; Bun 1.4.5 → 179/0; the six are the #15208, #1474, and #1674 cases above.
+- [O] Extension gate on `personal` (`MOMP-BUN15-LEGACY-RESOLVE`): `resolveLegacyPiSpecifier` declines extensionless specifiers and no TypeBox root hook is registered; the 26 legacy-compat files pass 179/0 under Bun 1.4.4, 1.4.5, and 1.5.0 with cold and warm caches; the `sdk-model-selection` pair passes 299/0 and source `-p` answers under Bun 1.5.0.
+- [O] Removing both extensionless hooks entirely broke `legacy-pi-canonical-require.test.ts` "keeps a plugin's canonical subpath import on the host copy, not a plugin-local install" under every Bun version, because Bun 1.4 does dispatch `@oh-my-pi/pi-ai/index.js`.
 
 ## Bug-Reproduction
 
@@ -54,13 +56,13 @@ Contribution fit: no thread owned Bun 1.5 compatibility; `CONTRIBUTING.md` route
 
 ## Proposed-Change
 
-Restrict package-root overrides to extension importers so host imports resolve natively, as under Bun 1.4.5.
-The self-import guard (`personal@0c7fcf473b`, `MOMP-LEGACY-SHIM-SELF-IMPORT`) removes only the startup crash.
+Restore Bun 1.4 dispatch: let `resolveLegacyPiSpecifier` decline package specifiers without a file extension and drop the TypeBox root hook, whose exact extensionless filter never fired before Bun 1.5.
+The fork carries this as `MOMP-BUN15-LEGACY-RESOLVE`; the earlier self-import guard is superseded by it.
 
 ## Scope-and-Constraints
 
 - Preserve: extension source rewriting, legacy-scoped peers, the #12293 native-resolution decline, and bundled virtual-module serving.
-- Risk: in-repo test fixtures live inside the host package tree, so a path-based host check must not swallow their legacy resolution.
+- Risk: Bun's exact extension rule is inferred from probed `.js` subpaths; `path.extname` also treats dotted segments such as `pkg/v1.2` as extension-bearing.
 - Exclude: Bun version policy for CI.
 
 ## Verification
@@ -75,7 +77,7 @@ None.
 ## Next-Action
 
 Summary: Await maintainer decision
-Action: Read new maintainer replies on #23416 and answer only requested facts or questions.
+Action: Read new maintainer replies on #23416; if a fix is discussed, offer the traced Bun 1.4 dispatch rule only after the user approves an exact comment.
 Done-When: A maintainer decision, linked fix, or closure is recorded.
 
 ## Publication-Draft
