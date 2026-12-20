@@ -565,6 +565,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Contract: tool and static-system anchors keep upstream placement; later turns keep both rolling message breakpoints.
 - Owner: upstream `src/system-prompt.ts#buildSystemPrompt` renders `project-prompt.md` and `workspace-prompt.md`.
 - Owner: `packages/ai/src/providers/anthropic.ts#applyProjectContextCaching` owns the idle-slot project breakpoint.
+- Owner: upstream `packages/ai/src/utils.ts#systemPromptCacheAnchor` detects the volatile suffix; the project breakpoint targets the block after that anchor.
 - Owner: upstream `packages/ai/src/providers/anthropic.ts#applyHeadCaching` and `#applyPromptCaching` own head and message placement.
 - Reason: upstream anchors only before `<project-context>`, so every new session re-writes the complete project block.
 - Coverage: upstream issue #16883 tracks this root cause; its triage proposes the same idle-slot anchor.
@@ -1192,8 +1193,9 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 
 - Disposition: `UPSTREAM-INTEGRIERT`.
 - Contract: `bun run check` in every workspace package passes under both Bun 1.4.5 and Bun 1.5.0.
-- Cause: Bun 1.5's checker types `.js` and `.cjs` text imports as strings, so the `@ts-expect-error` directives Bun 1.4.5 needs become TS2578 errors, and it rejects the `SessionMoveDetails` interface as a `Record<string, unknown>` template context (TS2345).
-- Owner: the ten text-import directives in `src/archive/prelude-definition.ts`, `src/commit/selective/prelude-definition.ts`, `src/disasm/prelude-definition.ts`, `src/eval/touch-hook/stage.ts`, `src/mcp/eval-namespaces.ts`, `src/ratchet/prelude-definition.ts`, `src/tools/browser/prelude-definition.ts`, and `src/tools/computer/prelude-definition.ts` use `@ts-ignore`; `src/session/session-move-notice.ts#renderSessionMoveNotice` spreads its details.
+- Cause: Bun 1.5's checker types `.js` and `.cjs` text imports as strings, so the `@ts-expect-error` directives Bun 1.4.5 needs become TS2578 errors.
+- Owner: the ten text-import directives in `src/archive/prelude-definition.ts`, `src/commit/selective/prelude-definition.ts`, `src/disasm/prelude-definition.ts`, `src/eval/touch-hook/stage.ts`, `src/mcp/eval-namespaces.ts`, `src/ratchet/prelude-definition.ts`, `src/tools/browser/prelude-definition.ts`, and `src/tools/computer/prelude-definition.ts` use `@ts-ignore`.
+- Coverage: upstream v19.8.6 types `SessionMoveDetails` as a type alias, so `src/session/session-move-notice.ts` type-checks under Bun 1.5 without a fork delta.
 - Required action: restore upstream's directives once upstream type-checks with Bun 1.5 only; drop the delta when upstream makes the same lines version-neutral.
 - Proof: `bun run check` in `packages/coding-agent` and `check:types` in all 16 workspace packages report no type errors under Bun 1.4.5 and Bun 1.5.0.
 
