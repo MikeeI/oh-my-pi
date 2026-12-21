@@ -8,7 +8,7 @@ Contribution-Priority: Medium
 Root-Cause-Confidence: High
 Finding-Category: Correctness
 Created: 2026-12-19
-Updated: 2026-12-19
+Updated: 2026-12-22
 Source: `upstream/main@a3e556145b`
 
 ## Root-Cause
@@ -23,7 +23,7 @@ Dispatch [O]: a probe registering the same filter shape showed Bun 1.4.4 and 1.4
 Reach [O]: source checkouts, source-link installs, and test processes under Bun 1.5.0.
 Reach [S]: npm-bundled installs and compiled binaries serve host packages through bundled virtual modules; not tested.
 Impact [O]: source startup aborts with the `streamSimple` SyntaxError; the 26 legacy-compat test files drop from 179/0 (Bun 1.4.5) to 142 pass, 16 fail, 3 errors (Bun 1.5.0).
-Impact [S]: upstream CI pins Bun 1.4.5 (`.github/workflows/ci.yml:251`), so CI does not show it yet.
+Impact [S]: upstream pins Bun 1.5.0 since `53f76b47da` (in v19.8.8) through `.bun-version` and CI; the CI result for the 26-file set was not observed.
 
 ## Evidence
 
@@ -37,6 +37,9 @@ Impact [S]: upstream CI pins Bun 1.4.5 (`.github/workflows/ci.yml:251`), so CI d
 - [O] Removing both extensionless hooks entirely broke `legacy-pi-canonical-require.test.ts` "keeps a plugin's canonical subpath import on the host copy, not a plugin-local install" under every Bun version, because Bun 1.4 does dispatch `@oh-my-pi/pi-ai/index.js`.
 - [O] #23416 (checked 2026-12-19): `roboomp` reproduced it, labels `bug`, `cli`, `prio:p2`, `sdk`, `triaged`, and pushed fix `3205060a3f` on `upstream/farm/399f39c5/fix-bun-15-legacy-pi-resolver`; it scopes the legacy and TypeBox hooks to importers in the loaded extension graph and rewrites `legacy-pi-canonical-require.test.ts`; not yet on `upstream/main`.
 - [O] A follow-up comment with the traced Bun 1.4 dispatch rule was drafted and not posted: upstream's fix already resolves the report, so it would add no maintainer-relevant fact.
+- [O] `upstream/main@f98c4d9d64` (Bun 1.5.0, clean worktree, published Native 19.8.8 addon; only `crates/voice` changed since v19.8.8): the 26-file set (18 test files) gives 178 pass / 4 fail with a cold cache and twice warm; all 4 are the #15208 layout tests with the manifest error; no `streamSimple` error; the `sdk-model-selection` pair passes 298/0 and source `-p` answers.
+- [S] Upstream narrowed the crash in two commits without `3205060a3f`: `53f76b47da` declines a resolution that points back at its importer, and `44b4bcb539` declines the host bundle's own imports.
+- [O] Control on `personal@c23e562850` with the extension gate: the same set gives 182 pass / 0 fail with a cold cache.
 
 ## Bug-Reproduction
 
@@ -79,8 +82,8 @@ None.
 ## Next-Action
 
 Summary: Await upstream fix merge
-Action: When `3205060a3f` or its successor reaches `upstream/main`, replace `MOMP-BUN15-LEGACY-RESOLVE` with the upstream owner and archive this record as Fixed-Elsewhere.
-Done-When: The fork delta is removed and the upstream fix passes the 26 legacy-compat files under Bun 1.4.5 and 1.5.0.
+Action: When `3205060a3f` or its successor reaches `upstream/main`, verify the 26-file set there under Bun 1.5.0, replace `MOMP-BUN15-LEGACY-RESOLVE` with the upstream owner, and archive this record as Fixed-Elsewhere.
+Done-When: The fork delta is removed and upstream passes the 26-file set, including the four #15208 layout tests, under Bun 1.5.0.
 
 ## Publication-Draft
 
