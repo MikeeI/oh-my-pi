@@ -69,8 +69,11 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Required action: keep source selection in `src/main.ts#buildDiscoveredSystemPromptOptions`; the MOMP CLI never sets `promptFiles`, and the selected template path is still re-read on every rebuild.
 - Required action: keep upstream's SDK `promptFiles` and pass its loaded template to `buildSystemPrompt` as `resolvedSystemPromptTemplate`, with the file path as diagnostic source.
 - Contract: raw `SYSTEM.md`, `--system-prompt`, and append sources load once per launch; `/reload` re-reads only the selected template.
+- Coverage: upstream v19.8.8 places `model-instructions/*.md` text at named `{% slot %}` anchors of the rendered base template and sends instructions without an anchor to the project block's append slot.
+- Required action: place them through `src/system-prompt.ts#renderInspectablePromptBlock`, so the selected MOMP template, its bundled fallback, and inspection share one placement.
 - Proof: the MOMP-adapted `/reload re-reads prompt files` cases in `test/sdk-system-prompt-template.test.ts`.
 - Proof: `test/system-prompt-template.test.ts` and the per-model cases in `test/sdk-system-prompt-template.test.ts`.
+- Proof: per-model instruction placement in `test/system-prompt-template.test.ts`.
 - Proof: `test/system-prompt-templates.test.ts`.
 - Proof: prompt-source cases in `test/acp-mcp-isolation.test.ts`.
 - Proof: `test/agent-session-tool-rebuild-skip.test.ts`.
@@ -603,6 +606,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `src/session/agent-session.ts#isRunningRoutine` exposes token ownership to the settlement predicate.
 - Coverage: upstream v18.22.0 folds idle quiet checks into `src/session/session-settle.ts#isSessionSettled` beside `isRunActive`.
 - Required action: keep `isRunningRoutine` in that shared predicate, which idle maintenance and RPC settlement both consume.
+- Coverage: upstream v19.8.8 `src/modes/rpc/rpc-loop.ts#RpcLoopController` waits for that predicate before a `/loop` iteration; its `RpcLoopSession` pick carries `isRunningRoutine`, so `/loop` never interleaves with an active routine.
 - Required action: refresh idle maintenance at routine acquisition and release without blocking routine-owned prompt admission.
 - Contract: RPC settlement re-checks after locally handled routine prompts release their admission and routine token.
 - Coverage: upstream v19.4.8 `src/modes/rpc/rpc-prompt-results.ts#RpcPromptResults` re-checks settlement after local completion and failure.
@@ -1184,20 +1188,10 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: upstream `src/extensibility/plugins/legacy-pi-compat.ts#resolveLegacyPiSpecifier` (extension gate) and `#installLegacyPiSpecifierShim` (no TypeBox hook).
 - Coverage: npm-bundled installs inline host packages; the installed bundle ran under Bun 1.5.0 before this delta.
 - Upstream: https://github.com/can1357/oh-my-pi/issues/23416 (ISSUE-042); fix `3205060a3f` on `farm/399f39c5/fix-bun-15-legacy-pi-resolver` scopes the hooks to extension-graph importers instead and is not yet on `main`.
-- Required action: when that fix reaches `upstream/main`, restore the upstream file and verify the 26 legacy-compat files under Bun 1.4.5 and 1.5.0; until then keep this delta.
+- Coverage: upstream v19.8.8 pins Bun 1.5.0 and declines only the host bundle's own imports (`44b4bcb539`); extensionless specifiers from other importers still reach the shim, so the extension gate stays.
+- Required action: when that fix reaches `upstream/main`, restore the upstream file and verify the 26 legacy-compat files under Bun 1.5.0; until then keep this delta.
 - Proof: the 26 legacy-compat test files pass 179/0 under Bun 1.4.4, 1.4.5, and 1.5.0, each with cold and warm transpiler caches.
 - Proof: under Bun 1.5.0 with `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`, `sdk-model-selection` plus `agent-session-retry-fallback` pass 299/0 and source-mode `-p` answers.
-- Verification gap: CI pins Bun 1.4.5, so only hosts running Bun 1.5 exercise the Bun 1.5 path of the contract test group.
-
-### `MOMP-BUN15-TYPECHECK` — Type check under Bun 1.4 and 1.5
-
-- Disposition: `UPSTREAM-INTEGRIERT`.
-- Contract: `bun run check` in every workspace package passes under both Bun 1.4.5 and Bun 1.5.0.
-- Cause: Bun 1.5's checker types `.js` and `.cjs` text imports as strings, so the `@ts-expect-error` directives Bun 1.4.5 needs become TS2578 errors.
-- Owner: the ten text-import directives in `src/archive/prelude-definition.ts`, `src/commit/selective/prelude-definition.ts`, `src/disasm/prelude-definition.ts`, `src/eval/touch-hook/stage.ts`, `src/mcp/eval-namespaces.ts`, `src/ratchet/prelude-definition.ts`, `src/tools/browser/prelude-definition.ts`, and `src/tools/computer/prelude-definition.ts` use `@ts-ignore`.
-- Coverage: upstream v19.8.6 types `SessionMoveDetails` as a type alias, so `src/session/session-move-notice.ts` type-checks under Bun 1.5 without a fork delta.
-- Required action: restore upstream's directives once upstream type-checks with Bun 1.5 only; drop the delta when upstream makes the same lines version-neutral.
-- Proof: `bun run check` in `packages/coding-agent` and `check:types` in all 16 workspace packages report no type errors under Bun 1.4.5 and Bun 1.5.0.
 
 ### Experiments and non-contract artifacts
 
