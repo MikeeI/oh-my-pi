@@ -1188,7 +1188,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: upstream `src/extensibility/plugins/legacy-pi-compat.ts#resolveLegacyPiSpecifier` (extension gate) and `#installLegacyPiSpecifierShim` (no TypeBox hook).
 - Coverage: npm-bundled installs inline host packages; the installed bundle ran under Bun 1.5.0 before this delta.
 - Upstream: https://github.com/can1357/oh-my-pi/issues/23416 (ISSUE-042); fix `3205060a3f` on `farm/399f39c5/fix-bun-15-legacy-pi-resolver` scopes the hooks to extension-graph importers instead and is not yet on `main`.
-- Coverage: upstream v19.8.8 pins Bun 1.5.0 and declines only the host bundle's own imports (`44b4bcb539`); extensionless specifiers from other importers still reach the shim, so the extension gate stays.
+- Coverage: upstream v19.8.8 pins Bun 1.5.0 and declines a shim's self-import (`53f76b47da`) and the host bundle's own imports (`44b4bcb539`), which removes the `streamSimple` startup crash.
+- Reason: on `upstream/main@f98c4d9d64` under Bun 1.5.0 the four #15208 layout tests still receive the shim for host resolution (178 pass / 4 fail; ISSUE-042), so the extension gate stays.
 - Required action: when that fix reaches `upstream/main`, restore the upstream file and verify the 26 legacy-compat files under Bun 1.5.0; until then keep this delta.
 - Proof: the 26 legacy-compat test files pass 179/0 under Bun 1.4.4, 1.4.5, and 1.5.0, each with cold and warm transpiler caches.
 - Proof: under Bun 1.5.0 with `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`, `sdk-model-selection` plus `agent-session-retry-fallback` pass 299/0 and source-mode `-p` answers.
