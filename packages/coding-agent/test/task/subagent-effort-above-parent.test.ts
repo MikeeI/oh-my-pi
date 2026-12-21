@@ -9,7 +9,7 @@ import { createAgentSession } from "@oh-my-pi/pi-coding-agent/sdk";
 import { getBundledAgent } from "@oh-my-pi/pi-coding-agent/task/agents";
 import { createPersistedSubagentReviverFactory } from "@oh-my-pi/pi-coding-agent/task/persisted-revive";
 import type { AgentDefinition } from "@oh-my-pi/pi-coding-agent/task/types";
-import { isRecord } from "@oh-my-pi/pi-utils";
+import { getAgentDir, isRecord } from "@oh-my-pi/pi-utils";
 import { createInMemoryAuthStorage } from "../helpers/agent-session-setup";
 import { localSession } from "../helpers/local-session";
 import { mockDiscovery, quietWorkerSettings, useMockWorkspace } from "../helpers/Ucodingagen10";
@@ -40,7 +40,7 @@ async function spawnTaskAgent({ parent: parentLevel, thinkingLevel, taskRole }: 
 	});
 	const modelRegistry = new ModelRegistry(authStorage);
 	vi.spyOn(modelRegistry, "getAvailable").mockReturnValue([model]);
-	const bundledTask = getBundledAgent("task");
+	const bundledTask = getBundledAgent("task", getAgentDir());
 	if (!bundledTask) throw new Error("Missing bundled task agent");
 	mockDiscovery([thinkingLevel === undefined ? bundledTask : { ...bundledTask, thinkingLevel }]);
 	const settings = quietWorkerSettings({

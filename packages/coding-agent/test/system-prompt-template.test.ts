@@ -1,4 +1,5 @@
 import { describe, expect, it, spyOn } from "bun:test";
+import * as os from "node:os";
 import * as path from "node:path";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { AgentStorage } from "@oh-my-pi/pi-coding-agent/session/agent-storage";
@@ -11,11 +12,44 @@ import {
 	parseModelInstructionFile,
 	resolveModelInstructions,
 } from "@oh-my-pi/pi-coding-agent/session/model-instructions";
-import { logger, TempDir } from "@oh-my-pi/pi-utils";
+import { __resetDirsFromEnvForTests, CONFIG_DIR_NAME, getAgentDir, logger, TempDir } from "@oh-my-pi/pi-utils";
 import { YAML } from "bun";
-import { beginSettingsTest, restoreSettingsTestState } from "./helpers/settings-test-state";
+import { beginSettingsTest, restoreEnvValue, restoreSettingsTestState } from "./helpers/settings-test-state";
 
+const LITERAL = "literal prompt text";
 const MALFORMED = "{% if eagerTasks %}";
+
+interface DiscoveryPaths {
+	cwd: string;
+	projectConfig: string;
+	userConfig: string;
+}
+
+/** Runs `fn` with HOME, the user config dir, and a project dir isolated under a temp root. */
+async function withDiscoveryHome<T>(fn: (paths: DiscoveryPaths) => Promise<T>): Promise<T> {
+	using tempDir = TempDir.createSync("omp-system-prompt-template-discovery-");
+	const home = tempDir.join("home");
+	const homedirSpy = spyOn(os, "homedir").mockReturnValue(home);
+	const previous = {
+		HOME: process.env.HOME,
+		USERPROFILE: process.env.USERPROFILE,
+		PI: process.env.PI_CODING_AGENT_DIR,
+	};
+	process.env.HOME = home;
+	process.env.USERPROFILE = home;
+	restoreEnvValue("PI_CODING_AGENT_DIR", undefined);
+	__resetDirsFromEnvForTests();
+	try {
+		const cwd = tempDir.join("project");
+		return await fn({ cwd, projectConfig: path.join(cwd, CONFIG_DIR_NAME), userConfig: getAgentDir() });
+	} finally {
+		homedirSpy.mockRestore();
+		restoreEnvValue("HOME", previous.HOME);
+		restoreEnvValue("USERPROFILE", previous.USERPROFILE);
+		restoreEnvValue("PI_CODING_AGENT_DIR", previous.PI);
+		__resetDirsFromEnvForTests();
+	}
+}
 
 /** Builds the prompt for `cwd` with empty context and returns its joined text. */
 async function render(cwd: string, overrides: Partial<BuildSystemPromptOptions> = {}) {

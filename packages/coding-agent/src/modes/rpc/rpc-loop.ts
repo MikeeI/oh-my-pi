@@ -39,6 +39,7 @@ export type RpcLoopSession = Pick<
 	| "isDisposed"
 	| "isStreaming"
 	| "isRunActive"
+	| "isRunningRoutine"
 	| "isCompacting"
 	| "hasAdmittedSubmission"
 	| "queuedMessageCount"
