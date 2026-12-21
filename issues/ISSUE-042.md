@@ -40,6 +40,11 @@ Impact [S]: upstream pins Bun 1.5.0 since `53f76b47da` (in v19.8.8) through `.bu
 - [O] `upstream/main@f98c4d9d64` (Bun 1.5.0, clean worktree, published Native 19.8.8 addon; only `crates/voice` changed since v19.8.8): the 26-file set (18 test files) gives 178 pass / 4 fail with a cold cache and twice warm; all 4 are the #15208 layout tests with the manifest error; no `streamSimple` error; the `sdk-model-selection` pair passes 298/0 and source `-p` answers.
 - [S] Upstream narrowed the crash in two commits without `3205060a3f`: `53f76b47da` declines a resolution that points back at its importer, and `44b4bcb539` declines the host bundle's own imports.
 - [O] Control on `personal@c23e562850` with the extension gate: the same set gives 182 pass / 0 fail with a cold cache.
+- [O] On `upstream/main@f98c4d9d64` under Bun 1.5.0, `legacy-pi-package-layout.test.ts` passes 4/0 alone; its 4 cases fail with the manifest error when the same `bun test` process also loads any one of `custom-tool-loader`, `extension-loader-graph-read-dedup`, `move-project-scope`, or `plugin-extensions-discovery` (`.test.ts`).
+- [S] `scripts/legacy-pi-virtual-module.ts` serves only `scripts/bundle-dist.ts` and `scripts/compile-binary.ts`, which do not install the shim, so the remaining failures are confined to shared processes; no production path was found.
+- [O] CI run 50905531796 for `v19.8.8@70577af357` ran Bun 1.5.0 and passed all 135 coding-agent unit chunks of 10 files; [A] the chunks keep these files apart; the chunk assignment was not checked.
+- [O] `3205060a3f` no longer cherry-picks onto `f98c4d9d64`: it conflicts in `legacy-pi-compat.ts` (header comment, first guard of `resolveLegacyPiSpecifier`) and in `legacy-pi-inplace-load.test.ts` (upstream rewrote the sibling-graph test).
+- [O] Resolved locally (keep the `import.meta.path` gate, then `isExtensionGraphImporter`; branch header comment; `main`'s test): the 18 legacy-compat test files give 183/0 in one process under Bun 1.5.0 cold and twice warm and under Bun 1.4.5; the `sdk-model-selection` pair gives 298/0; source `-p` answers.
 
 ## Bug-Reproduction
 
@@ -81,9 +86,9 @@ None.
 
 ## Next-Action
 
-Summary: Await upstream fix merge
-Action: When `3205060a3f` or its successor reaches `upstream/main`, verify the 26-file set there under Bun 1.5.0, replace `MOMP-BUN15-LEGACY-RESOLVE` with the upstream owner, and archive this record as Fixed-Elsewhere.
-Done-When: The fork delta is removed and upstream passes the 26-file set, including the four #15208 layout tests, under Bun 1.5.0.
+Summary: Await comment approval
+Action: Show the user the exact Existing-issue-comment draft for #23416 below and post it only after approval of that exact text.
+Done-When: The comment URL is recorded under Submitted-Text, or the user declines and the comment draft is removed.
 
 ## Publication-Draft
 
@@ -156,6 +161,43 @@ Restricting the package-root overrides to extension importers may be the more co
 Would you rather have the hook decline host importers, or keep source checkouts on Bun 1.4.x until the resolver is adapted?
 
 I searched issues and pull requests for "Bun 1.5", "legacy-pi-ai-shim", "onResolve", and the error text. #1474 and #15208 (both closed) cover other resolution paths, and I found no duplicate. I am reporting this finding only and am not currently proposing a pull request.
+
+### Disclosure
+
+Investigated thoroughly with Claude Opus 5.5 (medium reasoning effort), using [Oh My Pi](https://github.com/can1357/oh-my-pi) as the agent framework.
+
+This report is not generic or unreviewed AI-generated output. Its claims were checked against the cited evidence, and it includes the relevant detail intended to help maintainers resolve the issue.
+
+If reports like this are not useful to the project, please let me know and I will refrain from submitting similar ones. My intent is to help without wasting maintainer time or energy or discouraging their work.
+
+Thank you for your work.
+````
+
+Comment target: Existing issue comment on https://github.com/can1357/oh-my-pi/issues/23416; not approved.
+
+````markdown
+Follow-up on `main` at [f98c4d9d64](https://github.com/can1357/oh-my-pi/commit/f98c4d9d64), Linux x64, Bun 1.5.0, `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`.
+
+Source startup is fixed on `main`. With 53f76b47da and 44b4bcb539, `bun packages/coding-agent/src/cli.ts -p --no-session "Reply with: OK"` answers, and `sdk-model-selection` plus `agent-session-retry-fallback` pass 298/0.
+
+The resolver hook still answers host resolution in a shared process. `legacy-pi-package-layout.test.ts` (#15208) passes 4/0 on its own. All four cases fail with the manifest error from the report when the same `bun test` process also loads any one of these files:
+
+- `custom-tool-loader.test.ts`
+- `extension-loader-graph-read-dedup.test.ts`
+- `move-project-scope.test.ts`
+- `plugin-extensions-discovery.test.ts`
+
+The 18 test files among the 26 files from step 3 give 178 pass, 4 fail in one process. CI for v19.8.8 ran on Bun 1.5.0 and passed. I assume its 10-file chunks keep these files apart, but I did not check the chunk assignment.
+
+3205060a3f no longer cherry-picks cleanly onto `main`. It conflicts with 53f76b47da and 44b4bcb539 in `legacy-pi-compat.ts` (the header comment and the first guard in `resolveLegacyPiSpecifier`). It also conflicts with `main`'s rewrite of "does not rewrite sibling files outside the loaded extension's import graph" in `legacy-pi-inplace-load.test.ts`. I resolved it locally by keeping the `import.meta.path` gate followed by the branch's `isExtensionGraphImporter` check, taking the branch's header comment, and keeping `main`'s version of that test:
+
+| Check | Bun 1.5.0 | Bun 1.4.5 |
+| --- | --- | --- |
+| 18 legacy-compat test files, one process | 183 pass, 0 fail (cold, then twice warm) | 183 pass, 0 fail |
+| `sdk-model-selection` + `agent-session-retry-fallback` | 298 pass, 0 fail | not run |
+| source `-p` | answers | not run |
+
+I did not run the full suite, so this does not show which of the 21 failing chunks from the PR gate also fail on clean `main`.
 
 ### Disclosure
 

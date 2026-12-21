@@ -29,7 +29,7 @@ Next finding ID: ISSUE-044
 | [ISSUE-034](issues/ISSUE-034.md) | Compaction: the grace-cap pass aborts a running remote speculation and re-sends it | Submitted | Pull-Request-Implementation | New-pull-request | High | Approve rebased PR push | https://github.com/can1357/oh-my-pi/pull/20201 |
 | [ISSUE-038](issues/ISSUE-038.md) | Startup: a cold built-in account default starts on another provider when no local discovery provider is enabled | Investigating | Not-Selected | Not-Selected | Medium | Select contribution path | Not published. |
 | [ISSUE-041](issues/ISSUE-041.md) | Prompt migration: legacy list blocks are unsupported | Implementing | Pull-Request-Implementation | Not-Selected | Medium | Finish prior art and checks | Not published. |
-| [ISSUE-042](issues/ISSUE-042.md) | Legacy compat: Bun 1.5 runs the legacy specifier hook for host and non-extension resolution | Submitted | Research-and-Reporting | New-issue | Medium | Await upstream fix merge | https://github.com/can1357/oh-my-pi/issues/23416 |
+| [ISSUE-042](issues/ISSUE-042.md) | Legacy compat: Bun 1.5 runs the legacy specifier hook for host and non-extension resolution | Submitted | Research-and-Reporting | New-issue | Medium | Await comment approval | https://github.com/can1357/oh-my-pi/issues/23416 |
 
 ## Archived-Findings
 
