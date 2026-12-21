@@ -45,6 +45,8 @@ Impact [S]: upstream pins Bun 1.5.0 since `53f76b47da` (in v19.8.8) through `.bu
 - [O] CI run 50905531796 for `v19.8.8@70577af357` ran Bun 1.5.0 and passed all 135 coding-agent unit chunks of 10 files; [A] the chunks keep these files apart; the chunk assignment was not checked.
 - [O] `3205060a3f` no longer cherry-picks onto `f98c4d9d64`: it conflicts in `legacy-pi-compat.ts` (header comment, first guard of `resolveLegacyPiSpecifier`) and in `legacy-pi-inplace-load.test.ts` (upstream rewrote the sibling-graph test).
 - [O] Resolved locally (keep the `import.meta.path` gate, then `isExtensionGraphImporter`; branch header comment; `main`'s test): the 18 legacy-compat test files give 183/0 in one process under Bun 1.5.0 cold and twice warm and under Bun 1.4.5; the `sdk-model-selection` pair gives 298/0; source `-p` answers.
+- [O] Probe on `upstream/main@f98c4d9d64` under Bun 1.5.0 after `installLegacyPiSpecifierShim()`: from a non-extension file, `Bun.resolveSync("@oh-my-pi/pi-ai")` returns `legacy-pi-ai-shim.ts`, and a project with its own `node_modules/typebox` resolves and imports `typebox` as `legacy-typebox.ts` (exports `Type`, `default`); on `personal@8a5ab779e7` both resolve natively.
+- [O] Follow-up comment posted on 2026-12-22 with the approved text unchanged: https://github.com/can1357/oh-my-pi/issues/23416#issuecomment-7930317222
 
 ## Bug-Reproduction
 
@@ -86,9 +88,9 @@ None.
 
 ## Next-Action
 
-Summary: Await comment approval
-Action: Show the user the exact Existing-issue-comment draft for #23416 below and post it only after approval of that exact text.
-Done-When: The comment URL is recorded under Submitted-Text, or the user declines and the comment draft is removed.
+Summary: Await upstream fix merge
+Action: When `3205060a3f` or its successor reaches `upstream/main`, verify the 26-file set there under Bun 1.5.0, replace `MOMP-BUN15-LEGACY-RESOLVE` with the upstream owner, and archive this record as Fixed-Elsewhere.
+Done-When: The fork delta is removed and upstream passes the 26-file set, including the four #15208 layout tests, under Bun 1.5.0.
 
 ## Publication-Draft
 
@@ -173,7 +175,7 @@ If reports like this are not useful to the project, please let me know and I wil
 Thank you for your work.
 ````
 
-Comment target: Existing issue comment on https://github.com/can1357/oh-my-pi/issues/23416; not approved.
+Comment target: Existing issue comment on https://github.com/can1357/oh-my-pi/issues/23416; approved by the user on 2026-12-22 and posted unchanged as https://github.com/can1357/oh-my-pi/issues/23416#issuecomment-7930317222.
 
 ````markdown
 Follow-up on `main` at [f98c4d9d64](https://github.com/can1357/oh-my-pi/commit/f98c4d9d64), Linux x64, Bun 1.5.0, `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`.
