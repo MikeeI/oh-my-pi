@@ -360,6 +360,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `src/sdk.ts` routes offline capture through that owner, so first-message previews and wire hashes carry the dispatched controls.
 - Coverage: upstream v19.8.4 moves Kimi format into `createSettingsAwareStreamFn` and adds the settings budget table only through `conversationStreamFn`.
 - Required action: build capture options with that conversation path's `resolveConversationStreamOptions`, so previews carry the same budgets as the main turn.
+- Coverage: upstream v19.8.10 pins `textVerbosity` per sent-form epoch and observes OpenAI wire roots through `PrefixEpochGuard` inside `prepareConversationRequest`.
+- Implementation constraint: capture reaches both through that owner; the guard and its pins live in the disposable inspection session, never in a live one.
 - Implementation constraint: capture skips task-sibling cache-key promotion, fallback-credit redemption, dispatch, and cache warming.
 - Owner: `src/sdk.ts#CreateAgentSessionOptions.uiPromptPreview` renders `hasUI`-gated Main prompt inputs without UI runtime behavior.
 - Implementation constraint: inspection keeps `hasUI` false because it also drives LSP warmup, MCP deferral, and model fallback.
@@ -708,6 +710,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v19.1.1 `src/session/messages.ts#operatorTitleText` also titles writable-collab prompts; the typed invocation still precedes the expanded body for user messages.
 - Proof: the typed file-command case in `test/agent-session-queued-steer-delivery.test.ts`.
 - Proof: identical `--codex-wire-hash` input hashes for an invocation and its literal expansion.
+- Coverage: upstream v19.8.10 lists branch prompts through `src/session/transcript/transcript-entry.ts#userTurnDraft`, so Edit, Rewind, and Fork show the typed file-command invocation.
 - Proof: command chip cases in `test/ui/transcript/messages/command-chip.test.ts` and installed TUI rendering with resume.
 
 ### `MOMP-CONVERSATION-SEARCH` — Persisted conversation lookup
@@ -880,6 +883,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Upstream: https://github.com/can1357/oh-my-pi/pull/20201 (ISSUE-034) carries this closure; the abort still reproduces on `upstream/main@88295533e6`.
 - Coverage: upstream v19.4.6 advances to the next method after a native failure whose transport already retried (#21885); a failed adopted snapshot takes that branch.
 - Coverage: upstream v19.4.10 adds `smolscan`, which, like `snapcompact`, never consumes an armed speculation; the takeover keeps that exclusion.
+- Coverage: upstream v19.8.10 runs speculative remote compaction with `isolateCompactionTransport`, so an adopted run never shares the live turn's WebSocket.
 - Required action: retain this upstreamable delta until upstream safely adopts running remote speculation.
 - Proof: grace-cap adoption and post-snapshot replay in `test/compaction-speculation.test.ts`.
 - Proof: cancellation, late completion, remaining deadline, failure fallback, and reset-during-wait in that test file.
@@ -1080,6 +1084,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: an isolated `OMP_DAEMON_DIR` daemon spawned by the source candidate served installed `omp ps --json` and source `ps --json` from one PID.
 - Owner: `src/ui/welcome/tips.ts#welcomeTip` brands copyable startup-tip invocations with `APP_DISPLAY_NAME`.
 - Owner: `src/commands/auth.ts` brands auth transfer, key-rotation recovery, and usage hints.
+- Owner: `src/modes/acp/acp-agent.ts` and `src/slash-commands/helpers/reset-usage.ts` brand the foreign-machine start hint and the changed-reset-offer hint that upstream v19.8.10 added.
 - Owner: `src/modes/interactive/update-notice.tsx#UpdateNotice` renders the identity owner's update source label and action.
 - Owner: `src/extensibility/plugins/legacy-pi-compat.ts` owns installed-package self-import compatibility.
 - Coverage: upstream `loadLegacyPiModule` loads custom tools.

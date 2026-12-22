@@ -10,6 +10,7 @@ import { sanitizeText } from "@oh-my-pi/pi-utils";
 import type { ResetCreditAccountStatus, ResetCreditRedeemOutcome, ResetCreditTarget } from "../../session/auth-storage";
 import type { ResetUsageAccount } from "../../modes/view-model/overlays/reset-usage-selector";
 import { formatUsageResetWindow, summarizeUsageResetCredits } from "../../session/usage-display";
+import { APP_DISPLAY_NAME } from "../../app-version";
 
 const CODEX_PROVIDER_ID = "openai-codex";
 const CLAUDE_PROVIDER_ID = "anthropic";
@@ -372,7 +373,7 @@ export function describeRedeemOutcome(outcome: ResetCreditRedeemOutcome, label: 
 		case "account_unavailable":
 			return `${label}${provider}: could not authenticate this account — try /login.`;
 		case "offer_changed":
-			return `${label}${provider}: the saved reset offer changed${outcome.creditId ? ` (${outcome.creditId} is not the one offered next)` : ""}, so nothing was spent. List it again with \`/usage reset\` or \`omp usage reset\`.`;
+			return `${label}${provider}: the saved reset offer changed${outcome.creditId ? ` (${outcome.creditId} is not the one offered next)` : ""}, so nothing was spent. List it again with \`/usage reset\` or \`${APP_DISPLAY_NAME} usage reset\`.`;
 		case "credit_choice_required":
 			return `${label}${provider}: this account holds saved resets that clear different limits, so nothing was spent. Name the one to spend with \`<provider>/<credential id>:<credit id>\`.`;
 		case "reset_in_progress":
