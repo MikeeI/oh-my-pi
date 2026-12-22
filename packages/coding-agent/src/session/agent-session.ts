@@ -137,7 +137,6 @@ import {
 	prompt,
 	sanitizeText,
 	Snowflake,
-	sanitizeText,
 	stringProperty,
 	toError,
 	untilAborted,

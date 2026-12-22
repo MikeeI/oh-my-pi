@@ -56,6 +56,7 @@ import {
 	type SetSessionModeResponse,
 	type Usage,
 } from "@oh-my-pi/pi-utils/acp";
+import { APP_DISPLAY_NAME } from "../../app-version";
 import { disableProvider, enableProvider, reset as resetCapabilities } from "../../capability";
 import acpPlanNotApprovedPrompt from "../../prompts/system/acp-plan-not-approved.md" with { type: "text" };
 import { formatModelStringWithRouting, resolveExactModelIdentity } from "../../config/model-resolver";
@@ -2644,7 +2645,7 @@ export class AcpAgent implements Agent {
 			const foreign = path.win32.isAbsolute(cwd) || path.posix.isAbsolute(cwd);
 			throw new Error(
 				foreign
-					? `${cwd} is a folder on your editor's machine, but omp runs on another one (${os.hostname()}). Open the folder there as a remote project in your editor and start omp from that project.`
+					? `${cwd} is a folder on your editor's machine, but omp runs on another one (${os.hostname()}). Open the folder there as a remote project in your editor and start ${APP_DISPLAY_NAME} from that project.`
 					: `ACP cwd must be absolute: ${cwd}`,
 			);
 		}
