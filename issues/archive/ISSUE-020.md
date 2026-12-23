@@ -1,6 +1,6 @@
 # ISSUE-020 — Read: internal-first mixed batches do not split
 
-State: Submitted
+State: Archived
 Authorized-Work: Pull-Request-Implementation
 Publication-Target: New-pull-request
 External-Reference: https://github.com/can1357/oh-my-pi/pull/10578
@@ -8,14 +8,8 @@ Contribution-Priority: High
 Root-Cause-Confidence: High
 Finding-Category: Performance
 Created: 2026-09-02
-Updated: 2026-10-06
-Source: `upstream/main@39cf639c7bb6b5014a1cc8ea8175558cccb23905`
-
-## Work-Pause
-
-Local investigation is paused at the user's request as of 2026-10-06.
-The lifecycle state and publication metadata remain unchanged; this pause does not close or withdraw external work.
-Preserve all evidence and contribution history; resume investigation only after an explicit user request.
+Updated: 2026-12-23
+Source: `upstream/main@3d15822d37f008300c4512b7f279aa3894829b45`
 
 ## Root-Cause
 
@@ -38,10 +32,11 @@ Dollar values represent provider-work and quota proxies because ChatGPT Pro cove
 - [S] `packages/coding-agent/src/prompts/tools/read.md` only says to parallelize independent reads.
 - [S] `path-utils.ts#splitDelimitedPathEntry` requires every split part to satisfy the internal-URL predicate.
 - [S] `read.ts#tryReadDelimitedPaths` combines split results while preserving scalar Read behavior.
-- [O] [cache-read-costs.md](evidence/issue-020/cache-read-costs.md) records the five-file measurement, calculation, and boundaries.
+- [O] [cache-read-costs.md](../evidence/issue-020/cache-read-costs.md) records the five-file measurement, calculation, and boundaries.
 - [O] The upstream Read regression suite exposed an exact MCP resource whose literal semicolon must retain scalar ownership.
 - [S] https://github.com/can1357/oh-my-pi/pull/10465 is the withdrawn broad scalar-batching attempt.
 - [S] https://github.com/can1357/oh-my-pi/pull/7000 is an open native-array proposal with a substantially larger API and consumer closure.
+- [O] PR #10578 is closed without merge since 2026-11-25T07:44:07Z; `roboomp` closed it as `stale`, not on a maintainer decision about the change.
 
 ## Prior-Art
 
@@ -166,9 +161,17 @@ PR #7000 proposes a substantially larger native-array API and consumer closure.
 - [S] Existing performance evidence does not compare batching with native same-turn sibling calls.
 - [S] `upstream/main@e3106be68f778635da3a17106835ce2e0e6992af` already recommends parallel independent Reads.
 - [S] The submitted implementation is no longer the recommended MOMP scheduling strategy.
+- [S] `upstream/main@3d15822d37` system prompt tells the model to batch independent reads into the fewest turns through parallel calls.
 
 ## Next-Action
 
-Summary: Await explicit investigation resumption
-Action: Wait for an explicit user request to resume this finding; do not run diagnostics or reassess the PR while paused.
-Done-When: The user explicitly resumes this finding and selects one bounded continuation.
+Summary: —
+Action: None.
+Done-When: None.
+
+## Archive
+
+Archive-Reason: Superseded
+Detail: None.
+Evidence: Same-turn parallel Reads replace semicolon batching as the MOMP strategy under `MOMP-READ-SCHEDULING` in `CONTRACTS.md`; PR closure https://github.com/can1357/oh-my-pi/pull/10578 was stale automation. The mixed internal-first split defect was not rechecked against current upstream.
+Checked: 2026-12-23
