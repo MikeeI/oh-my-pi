@@ -360,7 +360,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `src/sdk.ts` routes offline capture through that owner, so first-message previews and wire hashes carry the dispatched controls.
 - Coverage: upstream v19.8.4 moves Kimi format into `createSettingsAwareStreamFn` and adds the settings budget table only through `conversationStreamFn`.
 - Required action: build capture options with that conversation path's `resolveConversationStreamOptions`, so previews carry the same budgets as the main turn.
-- Coverage: upstream v19.8.10 pins `textVerbosity` per sent-form epoch and observes OpenAI wire roots through `PrefixEpochGuard` inside `prepareConversationRequest`.
+- Coverage: upstream v19.8.10 pins `textVerbosity` per sent-form epoch inside `prepareConversationRequest`.
+- Coverage: upstream v19.8.11 observes Anthropic and OpenAI wire prefixes there through `src/session/agent-session.ts#wrapPrefixEpochGuard`.
 - Implementation constraint: capture reaches both through that owner; the guard and its pins live in the disposable inspection session, never in a live one.
 - Implementation constraint: capture skips task-sibling cache-key promotion, fallback-credit redemption, dispatch, and cache warming.
 - Owner: `src/sdk.ts#CreateAgentSessionOptions.uiPromptPreview` renders `hasUI`-gated Main prompt inputs without UI runtime behavior.
@@ -884,6 +885,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v19.4.6 advances to the next method after a native failure whose transport already retried (#21885); a failed adopted snapshot takes that branch.
 - Coverage: upstream v19.4.10 adds `smolscan`, which, like `snapcompact`, never consumes an armed speculation; the takeover keeps that exclusion.
 - Coverage: upstream v19.8.10 runs speculative remote compaction with `isolateCompactionTransport`, so an adopted run never shares the live turn's WebSocket.
+- Coverage: upstream v19.8.11 skips a `handoff` that misses the model's prompt cache while a later method is usable.
+  A pass that falls through to `remote` that way still adopts the running snapshot.
 - Required action: retain this upstreamable delta until upstream safely adopts running remote speculation.
 - Proof: grace-cap adoption and post-snapshot replay in `test/compaction-speculation.test.ts`.
 - Proof: cancellation, late completion, remaining deadline, failure fallback, and reset-during-wait in that test file.
