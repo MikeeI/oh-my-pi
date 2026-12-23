@@ -6,7 +6,6 @@ Each linked `issues/ISSUE-NNN.md` is the complete authoritative record for one r
 This file owns `Next-Finding-ID` and projects current issue-file state.
 `Next-Action` is the 2–6 word `Next-Action/Summary` projection from the issue record.
 When a row disagrees with its issue file, correct the row from the issue file in the same task.
-ISSUE-020 is paused at the user's request; its lifecycle state does not authorize investigation.
 
 Next finding ID: ISSUE-044
 
@@ -20,7 +19,6 @@ Next finding ID: ISSUE-044
 | [ISSUE-015](issues/ISSUE-015.md) | Cache marker: implicit-provider cache collapse is never reported | Investigating | Not-Selected | Not-Selected | Medium | Measure implicit cache collapse | Not published. |
 | [ISSUE-016](issues/ISSUE-016.md) | RPC wait: every event wake rescans the complete turn history | Investigating | Not-Selected | Not-Selected | Medium | Benchmark RPC completion wait | Not published. |
 | [ISSUE-017](issues/ISSUE-017.md) | Session stats: aggregate messages through four full passes | Investigating | Not-Selected | Not-Selected | Low | Benchmark session stats scans | Not published. |
-| [ISSUE-020](issues/ISSUE-020.md) | Read: internal-first mixed batches do not split | Submitted | Pull-Request-Implementation | New-pull-request | High | Await explicit investigation resumption | https://github.com/can1357/oh-my-pi/pull/10578 |
 | [ISSUE-025](issues/ISSUE-025.md) | Task lifecycle: finished subagents stay fully live with only a time bound | Investigating | Not-Selected | Not-Selected | High | Measure representative live Child cost | Not published. |
 | [ISSUE-028](issues/ISSUE-028.md) | Anthropic prompt cache: every new session re-writes the unanchored `<project-context>` block | Submitted | Research-and-Reporting | Existing-issue-comment | Medium | Await maintainer decision | https://github.com/can1357/oh-my-pi/issues/16883#issuecomment-6387558568 |
 | [ISSUE-029](issues/ISSUE-029.md) | Codex prompt cache: sibling affinity follows the session headers, so sharing `prompt_cache_key` has no effect | Submitted | Research-and-Reporting | Existing-issue-comment | Low | Await maintainer decision | https://github.com/can1357/oh-my-pi/issues/16884#issuecomment-6387558727 |
@@ -47,6 +45,7 @@ Next finding ID: ISSUE-044
 | [ISSUE-013](issues/archive/ISSUE-013.md) | LSP symbols: file query is ignored | Pull-Request-Implementation | New-pull-request | Medium | Fixed-Elsewhere | https://github.com/can1357/oh-my-pi/pull/8400 |
 | [ISSUE-018](issues/archive/ISSUE-018.md) | Read guidance: known targets consume repeated model turns | Pull-Request-Implementation | New-pull-request | High | Withdrawn | https://github.com/can1357/oh-my-pi/pull/10465 |
 | [ISSUE-019](issues/archive/ISSUE-019.md) | GitHub errors omit structured and request context | Pull-Request-Implementation | New-pull-request | Medium | Merged | https://github.com/can1357/oh-my-pi/pull/10581 |
+| [ISSUE-020](issues/archive/ISSUE-020.md) | Read: internal-first mixed batches do not split | Pull-Request-Implementation | New-pull-request | High | Superseded | https://github.com/can1357/oh-my-pi/pull/10578 |
 | [ISSUE-026](issues/archive/ISSUE-026.md) | Output notices: middle-elided sink output names the wrong shown line ranges | Not-Selected | Not-Selected | Medium | Fixed-Elsewhere | Not published. |
 | [ISSUE-027](issues/archive/ISSUE-027.md) | Prompt discovery: user templates ignore `PI_CODING_AGENT_DIR` | Not-Selected | Not-Selected | Medium | Fixed-Elsewhere | Not published. |
 | [ISSUE-021](issues/archive/ISSUE-021.md) | tmux width resize duplicates an unfinished live row | Not-Selected | Not-Selected | High | Superseded | Not published. |
