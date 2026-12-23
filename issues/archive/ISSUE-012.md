@@ -1,6 +1,6 @@
 # ISSUE-012 — Prompt: metadata-free workspace tree
 
-State: Submitted
+State: Archived
 Authorized-Work: Pull-Request-Implementation
 Publication-Target: New-pull-request
 External-Reference: https://github.com/can1357/oh-my-pi/pull/9152
@@ -8,8 +8,8 @@ Contribution-Priority: Medium
 Root-Cause-Confidence: High
 Finding-Category: Performance
 Created: 2026-08-21
-Updated: 2026-08-23
-Source: `upstream/main@160ed439ac0df594347e7d7018b813a7ffdb5e81`
+Updated: 2026-12-23
+Source: `upstream/main@3d15822d37f008300c4512b7f279aa3894829b45`
 
 ## Root-Cause
 
@@ -27,7 +27,8 @@ Impact: Enabled sessions now send the same tree structure without volatile metad
 - [S] Personal commit `ee24b5ba372fbf8c29c57aa561d9a5407ed115a5` → implements metadata-free prompt rendering and its regression assertion.
 - [S] `config/settings-schema.ts` → `Include Workspace Tree` controls whether the workspace tree is rendered in the system prompt.
 - [O] PR head `12251f939ef9` skips size and age formatting for prompt trees while preserving mtime-based ordering.
-- [O] GitHub reports PR #9152 open, mergeable, and clean against `upstream/main@160ed439ac0d`; checked 2026-08-23.
+- [O] PR #9152 is closed without merge since 2026-11-25T09:39:25Z; `roboomp` closed it as `stale`, not on a maintainer decision about the change.
+- [S] `upstream/main@3d15822d37` → `buildWorkspaceTree` still renders absolute mtimes and aligned size columns (`compactMetadata: false`).
 
 ## Prior-Art
 
@@ -37,7 +38,7 @@ Gaps: Upstream maintainer direction for the prompt-tree-specific behavior remain
 - [PR #9062](https://github.com/can1357/oh-my-pi/pull/9062) — Related but distinct; compacts Read directory spacing and deliberately leaves the prompt tree aligned.
 - `MOMP-TREE-COMPACT` in `AGENTS.md` — Current MOMP contract; metadata-free prompt trees remain fork-specific.
 
-Contribution fit: User-selected PR #9152 is submitted; no existing thread owns the prompt-tree metadata contract.
+Contribution fit: PR #9152 was submitted and closed as stale; no existing thread owns the prompt-tree metadata contract.
 
 ## Proposed-Change
 
@@ -194,6 +195,13 @@ Thank you for your work.
 
 ## Next-Action
 
-Summary: Await tree current-head review
-Action: Monitor pull request #9152 for review of clean head `12251f939ef9` and the maintainer decision.
-Done-When: A current-head review, requested follow-up, or terminal outcome is recorded.
+Summary: —
+Action: None.
+Done-When: None.
+
+## Archive
+
+Archive-Reason: Other
+Detail: Closed unmerged by upstream stale automation after 45 days without activity; no maintainer accepted or declined the change.
+Evidence: https://github.com/can1357/oh-my-pi/pull/9152#issuecomment-7158624826 closes the PR and permits reopening it or opening a new one; `MOMP-TREE-COMPACT` in `CONTRACTS.md` retains the fork delta.
+Checked: 2026-12-23
