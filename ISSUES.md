@@ -16,7 +16,6 @@ Next finding ID: ISSUE-044
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [ISSUE-002](issues/ISSUE-002.md) | Eval registry: disabling the last live backend re-advertises every language | Investigating | Not-Selected | Not-Selected | High | Verify Eval commit boundary | Not published. |
 | [ISSUE-010](issues/ISSUE-010.md) | LSP prompt: raw requests omit multi-server routing guidance | Implementing | Pull-Request-Implementation | New-pull-request | Medium | Review local LSP prompt PR | Not published. |
-| [ISSUE-012](issues/ISSUE-012.md) | Prompt: metadata-free workspace tree | Submitted | Pull-Request-Implementation | New-pull-request | Medium | Await tree current-head review | https://github.com/can1357/oh-my-pi/pull/9152 |
 | [ISSUE-014](issues/ISSUE-014.md) | LSP rename: previews omit edit details | Submitted | Pull-Request-Implementation | New-pull-request | Medium | Await preview PR review | https://github.com/can1357/oh-my-pi/pull/8401 |
 | [ISSUE-015](issues/ISSUE-015.md) | Cache marker: implicit-provider cache collapse is never reported | Investigating | Not-Selected | Not-Selected | Medium | Measure implicit cache collapse | Not published. |
 | [ISSUE-016](issues/ISSUE-016.md) | RPC wait: every event wake rescans the complete turn history | Investigating | Not-Selected | Not-Selected | Medium | Benchmark RPC completion wait | Not published. |
@@ -44,6 +43,7 @@ Next finding ID: ISSUE-044
 | [ISSUE-008](issues/archive/ISSUE-008.md) | Read prompt: raw is not a universal converter or byte bypass | Not-Selected | Not-Selected | Medium | Fixed-Elsewhere | Not published. |
 | [ISSUE-009](issues/archive/ISSUE-009.md) | Read SSH guidance: retired search and ssh tool names remain model-visible | Pull-Request-Implementation | New-pull-request | Medium | Merged | https://github.com/can1357/oh-my-pi/pull/9045 |
 | [ISSUE-011](issues/archive/ISSUE-011.md) | Read: compact directory metadata spacing | Pull-Request-Implementation | New-pull-request | Medium | Merged | https://github.com/can1357/oh-my-pi/pull/9062 |
+| [ISSUE-012](issues/archive/ISSUE-012.md) | Prompt: metadata-free workspace tree | Pull-Request-Implementation | New-pull-request | Medium | Other | https://github.com/can1357/oh-my-pi/pull/9152 |
 | [ISSUE-013](issues/archive/ISSUE-013.md) | LSP symbols: file query is ignored | Pull-Request-Implementation | New-pull-request | Medium | Fixed-Elsewhere | https://github.com/can1357/oh-my-pi/pull/8400 |
 | [ISSUE-018](issues/archive/ISSUE-018.md) | Read guidance: known targets consume repeated model turns | Pull-Request-Implementation | New-pull-request | High | Withdrawn | https://github.com/can1357/oh-my-pi/pull/10465 |
 | [ISSUE-019](issues/archive/ISSUE-019.md) | GitHub errors omit structured and request context | Pull-Request-Implementation | New-pull-request | Medium | Merged | https://github.com/can1357/oh-my-pi/pull/10581 |
