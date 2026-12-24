@@ -97,6 +97,7 @@ describe("Agent — buildSideRequestContext", () => {
 		let dispatched: Context | undefined;
 		const agent = makeAgent({
 			dialectResolver: () => "glm",
+			textToolCalls: true,
 			transformContext: async messages => [...messages, injected],
 			transformProviderContext: context => ({
 				...context,

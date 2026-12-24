@@ -1250,6 +1250,7 @@ export class Agent {
 				getWireTools: requested => this.#wireToolsFor(requested),
 				dialect: this.#dialect,
 				getDialect: this.#dialectResolver,
+				getTextToolCalls: requested => this.allowsTextToolCalls(requested),
 			},
 			undefined,
 		);

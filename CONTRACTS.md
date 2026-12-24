@@ -363,6 +363,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v19.8.10 pins `textVerbosity` per sent-form epoch inside `prepareConversationRequest`.
 - Coverage: upstream v19.8.11 observes Anthropic and OpenAI wire prefixes there through `src/session/agent-session.ts#wrapPrefixEpochGuard`.
 - Implementation constraint: capture reaches both through that owner; the guard and its pins live in the disposable inspection session, never in a live one.
+- Coverage: upstream v19.8.12 runs text-written tool calls, and with them any in-band dialect, only for a model the operator allowed.
+- Required action: pass `getTextToolCalls` from `packages/agent/src/agent.ts#prepareModelCall`; without it a preview shows native tools where an allowed model gets its dialect.
 - Implementation constraint: capture skips task-sibling cache-key promotion, fallback-credit redemption, dispatch, and cache warming.
 - Owner: `src/sdk.ts#CreateAgentSessionOptions.uiPromptPreview` renders `hasUI`-gated Main prompt inputs without UI runtime behavior.
 - Implementation constraint: inspection keeps `hasUI` false because it also drives LSP warmup, MCP deferral, and model fallback.
@@ -887,6 +889,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v19.8.10 runs speculative remote compaction with `isolateCompactionTransport`, so an adopted run never shares the live turn's WebSocket.
 - Coverage: upstream v19.8.11 skips a `handoff` that misses the model's prompt cache while a later method is usable.
   A pass that falls through to `remote` that way still adopts the running snapshot.
+- Coverage: upstream v19.8.12 compacts after a provider rejects a request for its history length.
+  That recovery enters through `runAutoCompaction`, so it also adopts a running remote snapshot.
 - Required action: retain this upstreamable delta until upstream safely adopts running remote speculation.
 - Proof: grace-cap adoption and post-snapshot replay in `test/compaction-speculation.test.ts`.
 - Proof: cancellation, late completion, remaining deadline, failure fallback, and reset-during-wait in that test file.
@@ -974,6 +978,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Disposition: `MOMP-EIGEN`.
 - Contract: while operator `models.yml` sets `mistral` `compat.extraBody.metadata.call_source: vibe_code`, `mistral` uses the Vibe CLI OIDC session from `$VIBE_HOME/oidc_tokens.json` (default `~/.vibe`) as a lent OAuth login, without copying the refresh token into OMP storage.
 - Contract: `omp auth-broker serve` registers that source under the same marker and serves its login in snapshots; clients refresh the lent row through the broker, and the broker's background and forced refreshes route lent rows through the source instead of its provider refresh hook.
+- Coverage: upstream v19.8.12 loads extension providers in `omp auth-broker serve` through `loadBrokerExtensionProviders`.
+- Required action: register the Vibe source and load the stored logins first, then load extension providers, with or without the attribution marker.
 - Contract: a broker client that also registers its own Vibe source keeps the broker's lent login with the broker: refreshes, blocks, and deletes of a lent id the client's base store serves reach the broker instead of the client's empty source.
 - Contract: the ID token is the API bearer; completion, model-discovery, and billing requests carry the session's `x-external-organization-id` and `x-external-workspace-id` headers.
 - Contract: the lent login carries that tenant as `orgId` and `projectId`, and the `mistral` request key bundles it with the ID token as JSON with a `token` field, so a broker client without a local Vibe store sends both headers and `omp token mistral` prints the bare bearer.
