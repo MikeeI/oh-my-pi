@@ -636,8 +636,16 @@ describe("system-prompt command", () => {
 			const marker = "owned-dialect-read-description-marker";
 			await Bun.write(path.join(projectDir, ".keep"), "");
 			await Bun.write(
-				path.join(agentDir, "settings.json"),
-				JSON.stringify({ modelRoles: { default: "anthropic/claude-sonnet-4-5" }, tools: { format: "glm" } }),
+				path.join(agentDir, "config.yml"),
+				JSON.stringify({
+					modelRoles: { default: "anthropic/claude-sonnet-4-5" },
+					tools: { format: "glm", textToolCalls: true },
+				}),
+			);
+			// A host known to support native tool calls never gets an in-band dialect, whatever the settings allow.
+			await Bun.write(
+				path.join(agentDir, "models.yml"),
+				"providers:\n  anthropic:\n    baseUrl: https://proxy.example.invalid\n",
 			);
 			await Bun.write(path.join(agentDir, "prompts", "tools", "read.md"), marker);
 			await Bun.write(
