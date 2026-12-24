@@ -883,7 +883,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `#claimArmedSpeculation` and `#commitAutoCompactionResult` retain validation and history-commit ownership.
 - Reason: upstream 18.7.0 aborts unfinished speculation before establishing that its replacement can run.
 - Source: https://github.com/can1357/oh-my-pi/blob/e0fc1cf4ea354b445a359b37fa5eb58deaa85598/packages/coding-agent/src/session/session-maintenance.ts#L2361-L2373
-- Upstream: https://github.com/can1357/oh-my-pi/pull/20201 (ISSUE-034) carries this closure; the abort still reproduces on `upstream/main@88295533e6`.
+- Upstream: https://github.com/can1357/oh-my-pi/pull/20201 (ISSUE-034) carries this closure; the grace-cap adoption proof still fails on `v19.8.12`.
+- Upstream: `upstream/main@4ce222e573` awaits a compatible in-flight speculation of any method; the adoption proof passes on `upstream/main@5a73f2fab9`.
 - Coverage: upstream v19.4.6 advances to the next method after a native failure whose transport already retried (#21885); a failed adopted snapshot takes that branch.
 - Coverage: upstream v19.4.10 adds `smolscan`, which, like `snapcompact`, never consumes an armed speculation; the takeover keeps that exclusion.
 - Coverage: upstream v19.8.10 runs speculative remote compaction with `isolateCompactionTransport`, so an adopted run never shares the live turn's WebSocket.
@@ -891,7 +892,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
   A pass that falls through to `remote` that way still adopts the running snapshot.
 - Coverage: upstream v19.8.12 compacts after a provider rejects a request for its history length.
   That recovery enters through `runAutoCompaction`, so it also adopts a running remote snapshot.
-- Required action: retain this upstreamable delta until upstream safely adopts running remote speculation.
+- Required action: at the first release containing `4ce222e573`, run every proof below against it and remove the closure unless one fails.
 - Proof: grace-cap adoption and post-snapshot replay in `test/compaction-speculation.test.ts`.
 - Proof: cancellation, late completion, remaining deadline, failure fallback, and reset-during-wait in that test file.
 
