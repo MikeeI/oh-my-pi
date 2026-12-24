@@ -27,6 +27,10 @@ Impact [A]: Independent measurements in [#19737](https://github.com/can1357/oh-m
 - [S] `packages/coding-agent/src/session/session-maintenance.ts` `#claimArmedSpeculation` at `upstream/main@88295533e6` aborts unarmed runs; the call site in the automatic pass documents "an in-flight run is aborted (this real pass supersedes it)".
 - [S] Upstream commits after the MOMP base (`c398b30162`, #20011 `f356b5aacb`, `ab2bb8644c`, `257f9187ea`) change latching, rollover, and branch summaries but not this abort.
 - [O] `upstream/main@5a73f2fab9` passes the adoption case and `v19.8.12` still fails it; `4ce222e573` (2026-12-23) awaits compatible in-flight speculation of every method at the grace cap.
+- [O] On `upstream/main@bb43704af0`, adoption, operator cancellation, provider failure, and reset during the wait pass with the unchanged fork tests.
+- [O] There, the snapshot-cancellation and remaining-deadline cases time out because their mock ignores the abort signal.
+  Both pass with a mock that rejects on abort or timeout.
+- [S] Upstream awaits the whole speculation without its own deadline; each remote request is bounded by `REMOTE_COMPACTION_TIMEOUT_MS` in `packages/agent/src/compaction/openai.ts`.
 
 ## Bug-Reproduction
 
@@ -84,9 +88,27 @@ None.
 
 ## Next-Action
 
-Summary: Decide on closing superseded PR
-Action: Compare PR #20201 with `4ce222e573`, then show the user a closing comment and close the PR only after explicit approval.
-Done-When: PR #20201 is closed as superseded, or a remaining gap in `4ce222e573` is named for it.
+Summary: Close superseded PR at next release
+Action: At the first release containing `4ce222e573`, rerun the takeover proofs on its tag, show the user the closing comment below, and close PR #20201 after explicit approval.
+Done-When: PR #20201 is closed as superseded, or a failing takeover proof on that tag is named.
+
+Closing comment draft for PR #20201:
+
+```markdown
+Closing this as superseded by 4ce222e573, which awaits a compatible in-flight speculation at the grace cap for every method, not only `remote`.
+
+I ran this PR's tests against bb43704af0. Grace-cap adoption, operator cancellation, provider failure, and a reset during the wait pass unchanged. The snapshot-cancellation and deadline cases used a mock that ignores its abort signal; with a mock that rejects on abort or timeout, as the real request does, both pass too.
+
+### Disclosure
+
+Investigated thoroughly with Claude Opus 5.6 (medium reasoning effort), using [Oh My Pi](https://github.com/can1357/oh-my-pi) as the agent framework.
+
+This report is not generic or unreviewed AI-generated output. Its claims were checked against the cited evidence, and it includes the relevant detail intended to help maintainers resolve the issue.
+
+If reports like this are not useful to the project, please let me know and I will refrain from submitting similar ones. My intent is to help without wasting maintainer time or energy or discouraging their work.
+
+Thank you for your work.
+```
 
 ## Publication-Draft
 

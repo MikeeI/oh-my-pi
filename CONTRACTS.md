@@ -892,7 +892,9 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
   A pass that falls through to `remote` that way still adopts the running snapshot.
 - Coverage: upstream v19.8.12 compacts after a provider rejects a request for its history length.
   That recovery enters through `runAutoCompaction`, so it also adopts a running remote snapshot.
-- Required action: at the first release containing `4ce222e573`, run every proof below against it and remove the closure unless one fails.
+- Required action: at the first release containing `4ce222e573`, run every proof below against its tag and remove the closure unless one fails.
+  The snapshot-cancellation and remaining-deadline cases mock a transport that ignores its abort signal, so they time out on upstream.
+  Judge those two with a mock that rejects on abort or timeout; with that mock, both pass on `upstream/main@bb43704af0`.
 - Proof: grace-cap adoption and post-snapshot replay in `test/compaction-speculation.test.ts`.
 - Proof: cancellation, late completion, remaining deadline, failure fallback, and reset-during-wait in that test file.
 
