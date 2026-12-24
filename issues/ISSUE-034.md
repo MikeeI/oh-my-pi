@@ -8,7 +8,7 @@ Contribution-Priority: High
 Root-Cause-Confidence: High
 Finding-Category: Correctness
 Created: 2026-11-22
-Updated: 2026-12-06
+Updated: 2026-12-24
 Source: `upstream/main@88295533e6`
 
 ## Root-Cause
@@ -26,6 +26,7 @@ Impact [A]: Independent measurements in [#19737](https://github.com/can1357/oh-m
 
 - [S] `packages/coding-agent/src/session/session-maintenance.ts` `#claimArmedSpeculation` at `upstream/main@88295533e6` aborts unarmed runs; the call site in the automatic pass documents "an in-flight run is aborted (this real pass supersedes it)".
 - [S] Upstream commits after the MOMP base (`c398b30162`, #20011 `f356b5aacb`, `ab2bb8644c`, `257f9187ea`) change latching, rollover, and branch summaries but not this abort.
+- [O] `upstream/main@5a73f2fab9` passes the adoption case and `v19.8.12` still fails it; `4ce222e573` (2026-12-23) awaits compatible in-flight speculation of every method at the grace cap.
 
 ## Bug-Reproduction
 
@@ -83,9 +84,9 @@ None.
 
 ## Next-Action
 
-Summary: Approve rebased PR push
-Action: Show the user the rebased branch and push `fix/issue-034` to `origin` with `--force-with-lease=fix/issue-034:ea8d5e5de1` only after explicit approval, then await maintainer review.
-Done-When: PR #20201 carries the rebased commits, or the user declines the push.
+Summary: Decide on closing superseded PR
+Action: Compare PR #20201 with `4ce222e573`, then show the user a closing comment and close the PR only after explicit approval.
+Done-When: PR #20201 is closed as superseded, or a remaining gap in `4ce222e573` is named for it.
 
 ## Publication-Draft
 
