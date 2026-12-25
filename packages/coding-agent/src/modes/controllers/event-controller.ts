@@ -1999,17 +1999,16 @@ export class EventController {
 			this.#resolveDisplaceableTodo();
 			const wasOptimistic = this.ctx.optimisticUserMessageSignature === signature;
 			const matchedLocalSubmission = this.ctx.locallySubmittedUserSignatures.delete(signature);
+			// The optimistic row drew the bare draft; a file command's canonical message carries its provenance.
 			const replacesOptimistic =
-				this.ctx.optimisticUserMessageSignature !== undefined && !wasOptimistic && !matchedLocalSubmission;
-			if (wasOptimistic && event.message.commandInvocation) {
-				// The optimistic row drew the bare draft; the canonical message carries the command provenance.
-				this.ctx.replaceOptimisticUserMessage(event.message);
-			} else if (wasOptimistic) {
-				this.ctx.clearOptimisticUserMessage();
-			} else if (replacesOptimistic) {
+				this.ctx.optimisticUserMessageSignature !== undefined &&
+				(wasOptimistic ? Boolean(event.message.commandInvocation) : !matchedLocalSubmission);
+			if (replacesOptimistic) {
 				// The replacement is appended at the tail, below a reply view its request already mounted (#23910).
 				this.ctx.replaceOptimisticUserMessage(event.message);
 				this.#repositionPendingReply();
+			} else if (wasOptimistic) {
+				this.ctx.clearOptimisticUserMessage();
 			} else {
 				// Append synchronously: #emit dispatches to this listener fire-and-forget
 				// (see AgentSession.#emit), so any await between the user message_start and
