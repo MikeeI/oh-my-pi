@@ -696,7 +696,10 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v19.6.0 extracts `user-message.tsx#keywordMarks` for the bubble and skill card; the bubble feeds it the command-chip view's marks.
 - Owner: upstream `src/ui/styles/messages/user.ts#paintRichTextChips` fills chips that carry `src/atoms/format.ts#RichTextTermChip.fill`.
 - Implementation constraint: a matching optimistic row is replaced by the canonical message so the command chip appears.
+- Coverage: upstream v19.8.13 moves the pending reply below a replaced optimistic row (#23910), but only when the texts differ; a typed file command matches its row.
+- Required action: route command rows through that same replacement branch, so the reply never stays above its prompt.
 - Owner: `src/modes/controllers/event-controller.ts` owns that replacement in the user `message_start` handler.
+- Proof: the file-command case in `test/interactive-mode-optimistic-slash-replace.test.ts`.
 - Contract: the model receives the expanded body unchanged; `UserMessage.commandInvocation` never reaches a provider request.
 - Contract: unknown commands keep their literal text and record no invocation.
 - Contract: rewind drafts and automatic titles use the typed invocation, never the expanded body.
@@ -860,43 +863,6 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Reason: current upstream has no aggregate local runtime-audit command or equivalent repeatable artifact contract.
 - Required action: retain one MOMP audit workflow using current production compile owners.
 - Proof: run the usage command and verify every artifact named by `manifest.json` exists after successful completion.
-
-### `MOMP-REMOTE-COMPACTION-TAKEOVER` — Preserve running remote compaction
-
-- Disposition: `UPSTREAM-INTEGRIERT`.
-- Contract: automatic remote maintenance adopts eligible running remote speculation instead of restarting it.
-- Contract: crossing the threshold or grace cap alone never cancels an eligible remote snapshot.
-- Contract: adoption requires async compaction, remote method selection, and no `session_before_compact` interceptor.
-- Contract: maintenance owns cancellation and reports its active lifecycle before waiting, so new input remains queued.
-- Contract: the wait uses the remaining remote timeout measured from speculative launch, without renewing its budget.
-- Contract: existing provider deadlines remain effective during adoption.
-- Contract: explicit maintenance or snapshot cancellation ends the wait without fallback or a late history commit.
-- Contract: failed or timed-out adopted work advances to the next configured method when available.
-- Contract: completed snapshots pass the existing branch, replay-compatibility, and headroom checks before commit.
-- Contract: invalid snapshots are discarded before preparing fresh work against the current branch.
-- Contract: a valid adopted snapshot commits once and preserves messages and tool exchanges appended after its snapshot.
-- Contract: manual maintenance, async opt-out, intercepting extensions, and other methods retain their existing policy.
-- Owner: upstream `src/session/session-maintenance.ts#SessionMaintenance` owns speculation and automatic maintenance.
-- Owner: `#awaitRemoteSpeculation` owns bounded waiting and cancellation transfer.
-- Coverage: upstream v19.0.0 adds cache-warmer bridge speculation that carries its own claimed result into maintenance.
-- Implementation constraint: a bridge commit bypasses remote adoption; adoption applies only without a bridge speculation.
-- Owner: `#claimArmedSpeculation` and `#commitAutoCompactionResult` retain validation and history-commit ownership.
-- Reason: upstream 18.7.0 aborts unfinished speculation before establishing that its replacement can run.
-- Source: https://github.com/can1357/oh-my-pi/blob/e0fc1cf4ea354b445a359b37fa5eb58deaa85598/packages/coding-agent/src/session/session-maintenance.ts#L2361-L2373
-- Upstream: https://github.com/can1357/oh-my-pi/pull/20201 (ISSUE-034) carries this closure; the grace-cap adoption proof still fails on `v19.8.12`.
-- Upstream: `upstream/main@4ce222e573` awaits a compatible in-flight speculation of any method; the adoption proof passes on `upstream/main@5a73f2fab9`.
-- Coverage: upstream v19.4.6 advances to the next method after a native failure whose transport already retried (#21885); a failed adopted snapshot takes that branch.
-- Coverage: upstream v19.4.10 adds `smolscan`, which, like `snapcompact`, never consumes an armed speculation; the takeover keeps that exclusion.
-- Coverage: upstream v19.8.10 runs speculative remote compaction with `isolateCompactionTransport`, so an adopted run never shares the live turn's WebSocket.
-- Coverage: upstream v19.8.11 skips a `handoff` that misses the model's prompt cache while a later method is usable.
-  A pass that falls through to `remote` that way still adopts the running snapshot.
-- Coverage: upstream v19.8.12 compacts after a provider rejects a request for its history length.
-  That recovery enters through `runAutoCompaction`, so it also adopts a running remote snapshot.
-- Required action: at the first release containing `4ce222e573`, run every proof below against its tag and remove the closure unless one fails.
-  The snapshot-cancellation and remaining-deadline cases mock a transport that ignores its abort signal, so they time out on upstream.
-  Judge those two with a mock that rejects on abort or timeout; with that mock, both pass on `upstream/main@bb43704af0`.
-- Proof: grace-cap adoption and post-snapshot replay in `test/compaction-speculation.test.ts`.
-- Proof: cancellation, late completion, remaining deadline, failure fallback, and reset-during-wait in that test file.
 
 ### `MOMP-FALLBACK-DISCOVERY` — Discovery-safe fallback warnings
 

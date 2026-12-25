@@ -105,7 +105,6 @@ Paths starting with `src/` or `scripts/` are relative to `packages/coding-agent/
 | `MOMP-SESSION-STREAM-PARSE` | `UPSTREAM-INTEGRIERT` | Decoded-text journal streaming | `src/session/session-loader.ts` |
 | `MOMP-CACHE-MISS-COLOR` | `UPSTREAM-INTEGRIERT` | Prominent cache-miss foreground | `src/ui/transcript/messages/markers.tsx`, `packages/tui/src/theme/schema.ts`, `packages/tui/src/theme/theme.ts` |
 | `MOMP-RUNTIME-AUDIT` | `MOMP-EIGEN` | Repeatable local performance evidence | `scripts/profile-runtime.ts`, `scripts/profile-runtime-heap-scenario.ts`, `scripts/compile-binary.ts`, `scripts/build-binary.ts` |
-| `MOMP-REMOTE-COMPACTION-TAKEOVER` | `UPSTREAM-INTEGRIERT` | Preserve running remote compaction | `src/session/session-maintenance.ts` |
 | `MOMP-FALLBACK-DISCOVERY` | `UPSTREAM-INTEGRIERT` | Discovery-safe fallback warnings | `src/config/model-registry.ts`, `src/session/retry-fallback-chains.ts`, `src/session/agent-session.ts`, `src/session/turn-recovery.ts` |
 | `MOMP-MODEL-STARTUP` | `UPSTREAM-INTEGRIERT` | Strict configured-default resolution | `src/sdk.ts` |
 | `MOMP-MISTRAL-USAGE` | `UPSTREAM-INTEGRIERT` | Mistral Vibe budget reporting | `packages/ai/src/usage/mistral.ts`, `packages/ai/src/usage/registry.ts` |
