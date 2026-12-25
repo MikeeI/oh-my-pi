@@ -9,32 +9,39 @@ import { assistantMessage } from "./helpers/ucodingagen14";
 
 const h = useModeHarness();
 
-it("draws an expanded slash-command prompt above the reply already pending for it (#23910)", async () => {
-	const { mode, model, session } = h;
-	const { eventController } = mode;
-	const transcript = mode.shell.transcript;
-	transcript.clear();
-	eventController.watchRequests(session);
+it.each([
+	{ name: "whose expansion replaces the typed row", commandInvocation: undefined },
+	{ name: "recorded as a file-command invocation", commandInvocation: "/tr" },
+])(
+	"draws a slash-command prompt $name above the reply already pending for it (#23910)",
+	async ({ commandInvocation }) => {
+		const { mode, model, session } = h;
+		const { eventController } = mode;
+		const transcript = mode.shell.transcript;
+		transcript.clear();
+		eventController.watchRequests(session);
 
-	mode.startPendingSubmission({ text: "/tr" });
-	session.requests.begin(model);
-	// Let the queued request-start handler mount the reply view.
-	await eventController.runSerialized(async () => {});
-	expect(transcript.blocks()).toHaveLength(2);
+		mode.startPendingSubmission({ text: "/tr" });
+		session.requests.begin(model);
+		// Let the queued request-start handler mount the reply view.
+		await eventController.runSerialized(async () => {});
+		expect(transcript.blocks()).toHaveLength(2);
 
-	const prompt = {
-		role: "user" as const,
-		content: [{ type: "text" as const, text: "Translate the attached text.\nKeep the formatting." }],
-		attribution: "user" as const,
-		timestamp: Date.now(),
-	};
-	await eventController.handleEvent({ type: "message_start", message: prompt });
-	await eventController.handleEvent({ type: "message_start", message: assistantMessage([]) });
+		const prompt = {
+			role: "user" as const,
+			content: [{ type: "text" as const, text: "Translate the attached text.\nKeep the formatting." }],
+			attribution: "user" as const,
+			...(commandInvocation && { commandInvocation }),
+			timestamp: Date.now(),
+		};
+		await eventController.handleEvent({ type: "message_start", message: prompt });
+		await eventController.handleEvent({ type: "message_start", message: assistantMessage([]) });
 
-	const promptBlock = mode.transcriptBlocks.get(prompt);
-	const replyBlock = mode.streaming?.block;
-	const order = transcript
-		.blocks()
-		.map(block => (block === promptBlock ? "prompt" : block === replyBlock ? "reply" : "other"));
-	expect(order).toEqual(["prompt", "reply"]);
-});
+		const promptBlock = mode.transcriptBlocks.get(prompt);
+		const replyBlock = mode.streaming?.block;
+		const order = transcript
+			.blocks()
+			.map(block => (block === promptBlock ? "prompt" : block === replyBlock ? "reply" : "other"));
+		expect(order).toEqual(["prompt", "reply"]);
+	},
+);
