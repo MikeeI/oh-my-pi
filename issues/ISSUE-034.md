@@ -8,7 +8,7 @@ Contribution-Priority: High
 Root-Cause-Confidence: High
 Finding-Category: Correctness
 Created: 2026-11-22
-Updated: 2026-12-24
+Updated: 2026-12-25
 Source: `upstream/main@88295533e6`
 
 ## Root-Cause
@@ -30,6 +30,7 @@ Impact [A]: Independent measurements in [#19737](https://github.com/can1357/oh-m
 - [O] On `upstream/main@bb43704af0`, adoption, operator cancellation, provider failure, and reset during the wait pass with the unchanged fork tests.
 - [O] There, the snapshot-cancellation and remaining-deadline cases time out because their mock ignores the abort signal.
   Both pass with a mock that rejects on abort or timeout.
+- [O] `4ce222e573` shipped in `v19.8.13`; on `v19.8.14` every takeover proof passes, the snapshot-cancellation and remaining-deadline cases with the abort-aware mock.
 - [S] Upstream awaits the whole speculation without its own deadline; each remote request is bounded by `REMOTE_COMPACTION_TIMEOUT_MS` in `packages/agent/src/compaction/openai.ts`.
 
 ## Bug-Reproduction
@@ -46,7 +47,7 @@ Gaps: None material.
 
 - [#19737](https://github.com/can1357/oh-my-pi/issues/19737) — Point 2 reports this exact root cause and proposes awaiting the in-flight run; closed `NOT_PLANNED` by its author as unintended agent filing, without maintainer decision. It also bundles three unrelated proposals.
 - [#20011](https://github.com/can1357/oh-my-pi/pull/20011), [#11637](https://github.com/can1357/oh-my-pi/pull/11637), [#13478](https://github.com/can1357/oh-my-pi/pull/13478) — Merged speculation fixes for other root causes.
-- `MOMP-REMOTE-COMPACTION-TAKEOVER` in `CONTRACTS.md` — Active fork delta carrying this fix.
+- `MOMP-REMOTE-COMPACTION-TAKEOVER` carried this fix as a fork delta until the v19.8.14 upgrade removed it.
 
 Contribution fit: No open thread or PR owns the correction; a focused PR implementing only #19737 point 2 is the smallest reviewable unit.
 
@@ -88,14 +89,14 @@ None.
 
 ## Next-Action
 
-Summary: Close superseded PR at next release
-Action: At the first release containing `4ce222e573`, rerun the takeover proofs on its tag, show the user the closing comment below, and close PR #20201 after explicit approval.
-Done-When: PR #20201 is closed as superseded, or a failing takeover proof on that tag is named.
+Summary: Approve closing superseded PR
+Action: Show the user the closing comment below and close PR #20201 after explicit approval; the takeover proofs passed on `v19.8.14` and MOMP removed its delta.
+Done-When: PR #20201 is closed as superseded.
 
 Closing comment draft for PR #20201:
 
 ```markdown
-Closing this as superseded by 4ce222e573, which awaits a compatible in-flight speculation at the grace cap for every method, not only `remote`.
+Closing this as superseded by 4ce222e573, released in v19.8.13, which awaits a compatible in-flight speculation at the grace cap for every method, not only `remote`.
 
 I ran this PR's tests against bb43704af0. Grace-cap adoption, operator cancellation, provider failure, and a reset during the wait pass unchanged. The snapshot-cancellation and deadline cases used a mock that ignores its abort signal; with a mock that rejects on abort or timeout, as the real request does, both pass too.
 
