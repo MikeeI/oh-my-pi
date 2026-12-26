@@ -179,8 +179,8 @@ describe("task spawn routing", () => {
 		const result = await tool.execute("tc-spawn", { agent: "task", name: "Spawnling", task: "Do the thing." });
 		const text = result.content.find(part => part.type === "text")?.text ?? "";
 		const jobId = result.details!.async!.jobId;
-		expect(text).toContain("Spawned agent `Spawnling`");
-		expect(text).toContain(`job \`${jobId}\``);
+		expect(jobId).toBe("Spawnling");
+		expect(text).toContain(`Spawned agent/job \`${jobId}\``);
 		const job = manager.getJob(jobId)!;
 		expect(job.status).toBe("running");
 		expect(job.resultText).toBeUndefined();

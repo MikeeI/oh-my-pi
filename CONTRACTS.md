@@ -384,7 +384,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Required action: render every inspectable provider block through that owner so `sources` and dynamic parts coexist.
 - Proof: `test/sdk-system-prompt-template.test.ts` and `test/modes/context-view.test.ts` retain instruction-file and skill attribution.
 
-### `MOMP-TASK-POLICY` — Profile delegation guidance
+### `MOMP-TASK-POLICY` — Profile delegation guidance and task progress feedback
 
 - Disposition: `UPSTREAM-INTEGRIERT`.
 - Contract: a custom `SYSTEM.template.md` carries task policy because it replaces the built-in Main template.
@@ -395,6 +395,11 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: its Main template renders `delegationTier`; `delegationBias` is no longer a render input.
 - Required action: managed Main templates branch on `delegationTier` for gated, restrained, balanced, and eager policy.
 - Contract: fan-out, concurrency, IRC, and peer-coordination instructions render from current upstream template inputs.
+- Contract: spawn feedback names a shared agent/job ID once and distinct IDs separately.
+- Contract: progress summaries list each task once under its phase with its explicit status.
+- Owner: `src/prompts/tools/task-spawn-feedback.md` renders the identifiers supplied by Task.
+- Owner: `src/tools/todo.ts#formatTodoSummary` renders native and imported progress without changing stored tasks.
+- Proof: `test/sdk-task-async-guidance.test.ts`, `test/task/task-blocking-split.test.ts` and `test/tools/todo.test.ts`.
 - Coverage: upstream requires task `solutionSpace` to describe design openness rather than work volume.
 - Coverage: upstream maps task `effort` values to the target model's lowest, middle, and highest levels.
 - Coverage: omitted task `effort` preserves configured thinking selection; `task.maxEffort` remains the ceiling.
@@ -474,12 +479,17 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: isolation-policy cases in `test/eval/agent-bridge-policy.test.ts`.
 - Proof: delegated-wait deadlines and cancellation in `test/eval/session-tool-timeout.test.ts`.
 
-### `MOMP-READ-SKILL-COMPACT` — Compact skill-read display
+### `MOMP-READ-SKILL-COMPACT` — Compact instruction, help and published result reads
 
 - Disposition: `UPSTREAM-INTEGRIERT`.
 - Contract: `read skill://` calls collapse into the compact grouped read view like `help://` doc reads.
 - Contract: collapsed skill loads stay expandable so their full resolved content remains visible.
 - Contract: the full skill body still reaches the model; collapsing is display-only and never trims load-bearing content.
+- Contract: complete model reads of `skill://` instruction files, `help://` documents and published local `agent://` reports omit generated row prefixes.
+  Explicit selectors, partial views, progress reports and editable files keep their normal display modes.
+- Owner: `src/tools/read.ts` selects document routes and checks file coverage.
+- Owner: `src/tools/read-format.ts` checks in-memory pagination before suppressing row prefixes.
+- Proof: `test/skill-protocol-customdirs.test.ts`, `test/tools/json-selector-modifiers.test.ts` and `test/internal-urls/agent-protocol-live.test.ts`.
 - Owner: `src/internal-urls/skill-protocol.ts#SkillProtocolHandler.spec` declares compact skill grouping through `compactTranscript`.
 - Owner: upstream `src/session/transcript/read-tool-group.ts#readArgsCollapseIntoGroup` applies the registered scheme policy.
 - Owner: `src/ui/transcript/read-group.tsx#ReadGroup.previews` keeps expanded skill loads visible when ordinary previews are disabled.
@@ -506,6 +516,10 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Disposition: `UPSTREAM-INTEGRIERT`.
 - Contract: middle-elided results expose the exact omitted range in complete artifacts without repeating preserved output.
 - Contract: capped artifacts advertise head/tail samples, never recovery selectors for bytes that were not saved.
+- Contract: page and column limits share identical recovery instructions without collapsing distinct recovery selectors.
+- Owner: `src/tools/output-meta-format.ts#formatOutputNotice` combines notices.
+  `stripOutputNotice` also recognizes persisted results with a repeated link.
+- Proof: `test/tools/strip-output-notice.test.ts`.
 - Owner: `src/tools/output-meta-format.ts#formatTruncationMetaNotice` owns exact recovery references.
 - Owner: `src/tools/streaming-output.ts#OutputSink` reports exact shown line counts and elided artifact lines.
 - Owner: `src/tools/output-meta.ts#OutputMetaBuilder.truncationFromSummary` maps that report without guessed ranges.

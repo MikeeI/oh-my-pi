@@ -693,7 +693,7 @@ describe("todo backend", () => {
 			expect(result.details?.uncommitted).toBe("refused");
 			expect(textOf(result)).toContain('Todo backend "tracker" did not accept this change: a needs evidence');
 			// The current list follows the reason, so the model sees what is still saved.
-			expect(textOf(result).split("a needs evidence")[1]).toContain("- a [");
+			expect(textOf(result).split("a needs evidence")[1]).toContain("- [in_progress] a");
 			expect(textOf(result)).not.toContain("\x1b");
 			expect(contents(session)).toEqual(["a"]);
 			expect(errors).toEqual([]);

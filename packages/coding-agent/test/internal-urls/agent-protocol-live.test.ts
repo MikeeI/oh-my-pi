@@ -196,6 +196,24 @@ describe("agent:// for agents without a published output", () => {
 		expect(resource.content).toBe("final report");
 	});
 
+	it("keeps numbered progress and partial reads distinct from a complete published report", async () => {
+		const settings = Settings.isolated({
+			readLineNumbers: true,
+			"read.defaultLimit": 2,
+			"tools.outputMaxColumns": 64,
+		});
+		registerSub("Report", "Main", liveSession([assistantText("working")]), "idle");
+		expect(await read("agent://Report", settings)).toStartWith("1|");
+		const file = path.join(artifactsDir, "Report.md");
+		await Bun.write(file, "first\n2|literal");
+		expect(await read("agent://Report", settings)).toBe("first\n2|literal");
+		expect(await read("agent://Report:1-1", settings)).toStartWith("1|first");
+		await Bun.write(file, "first\nsecond\nthird");
+		expect(await read("agent://Report", settings)).toStartWith("1|first");
+		await Bun.write(file, "wide".repeat(100));
+		expect(await read("agent://Report", settings)).toStartWith("1|wide");
+	});
+
 	it("rejects JSON-path extraction until the agent publishes its output", async () => {
 		registerSub("Builder", "Main", liveSession([yieldResult(["code-ready"], { files: [] })]));
 

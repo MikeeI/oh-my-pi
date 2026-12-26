@@ -737,21 +737,13 @@ export function markdownToPhases(md: string): { phases: TodoPhase[]; errors: str
 	return { phases, errors };
 }
 
-/** The model-facing summary of a todo list (remaining items, then progress); imported foreign plans reuse it. */
+/** Imported foreign plans use the same model-facing progress summary. */
 export function formatTodoSummary(phases: TodoPhase[], errors: string[], readOnly = false): string {
 	const tasks = phases.flatMap(phase => phase.tasks);
 	if (tasks.length === 0) {
 		if (errors.length > 0) return `Errors: ${errors.join("; ")}`;
 		return readOnly ? "Todo list is empty." : "Todo list cleared.";
 	}
-
-	const remainingByPhase = phases
-		.map(phase => ({
-			name: phase.name,
-			tasks: phase.tasks.filter(task => task.status === "pending" || task.status === "in_progress"),
-		}))
-		.filter(phase => phase.tasks.length > 0);
-	const remainingTasks = remainingByPhase.flatMap(phase => phase.tasks.map(task => ({ ...task, phase: phase.name })));
 
 	// The active phase holds the in-progress task (`start` can pick one in any phase); without one, the earliest
 	// phase with open work.
@@ -765,16 +757,10 @@ export function formatTodoSummary(phases: TodoPhase[], errors: string[], readOnl
 
 	const lines: string[] = [];
 	if (errors.length > 0) lines.push(`Errors: ${errors.join("; ")}`);
-	if (remainingTasks.length === 0) {
-		lines.push("Remaining items: none.");
-	} else {
-		lines.push(`Remaining items (${remainingTasks.length}):`);
-		for (const task of remainingTasks) {
-			lines.push(`  - ${task.content} [${task.status}] (${task.phase})`);
-		}
-	}
 	// Closed = completed + abandoned, mirroring the per-phase `done` count.
 	const closedAll = tasks.filter(task => task.status === "completed" || task.status === "abandoned").length;
+	const openCount = tasks.length - closedAll;
+	if (openCount === 0) lines.push("Remaining items: none.");
 	// The in-progress pointer can sit in a phase whose successors already have
 	// completed tasks. Detect that "worked ahead" case to explain the
 	// otherwise-surprising backward pointer instead of letting it read as a
@@ -783,7 +769,7 @@ export function formatTodoSummary(phases: TodoPhase[], errors: string[], readOnl
 		(phase, idx) =>
 			idx > currentIdx && phase.tasks.some(task => task.status === "completed" || task.status === "abandoned"),
 	);
-	lines.push(`Overall: ${closedAll}/${tasks.length} done, ${remainingTasks.length} open.`);
+	lines.push(`Overall: ${closedAll}/${tasks.length} done, ${openCount} open.`);
 	lines.push(
 		`Active phase ${currentIdx + 1}/${phases.length} "${current.name}" (${done}/${current.tasks.length})${
 			workedAhead
@@ -794,9 +780,7 @@ export function formatTodoSummary(phases: TodoPhase[], errors: string[], readOnl
 	for (const phase of phases) {
 		lines.push(`  ${phase.name}:`);
 		for (const task of phase.tasks) {
-			const checkbox = task.status === "completed" ? "[X]" : "[ ]";
-			const tag = task.status === "in_progress" ? " (in progress)" : task.status === "abandoned" ? " (dropped)" : "";
-			lines.push(`    - ${checkbox} ${task.content}${tag}`);
+			lines.push(`    - [${task.status}] ${task.content}`);
 		}
 	}
 	return lines.join("\n");

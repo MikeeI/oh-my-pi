@@ -489,12 +489,12 @@ describe("OutputSink artifact cap", () => {
 		expect(meta?.truncation?.artifactElidedBytes).toBe(104);
 		expect(meta?.limits?.columnTruncated?.artifactElidedBytes).toBe(104);
 		const notice = formatOutputNotice(meta);
-		// Both the truncation and the column-cap notices carry the reference.
+		expect(notice).toContain("Some lines truncated to 8 bytes");
 		expect(
 			notice.match(
 				/Read local:\/\/art-sampled\.log for a head\/tail sample of the output; 104B from its middle was not saved/g,
 			),
-		).toHaveLength(2);
+		).toHaveLength(1);
 		expect(notice).not.toContain("for full output");
 		expect(notice).not.toContain("to recover omitted artifact lines");
 	});

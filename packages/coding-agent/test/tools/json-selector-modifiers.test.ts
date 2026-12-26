@@ -7,6 +7,7 @@ import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { getEditStore } from "@oh-my-pi/pi-coding-agent/edit/store";
 import type { Tool, ToolSession } from "@oh-my-pi/pi-coding-agent/tools";
 import { ReadTool } from "@oh-my-pi/pi-coding-agent/tools/read";
+import { DEFAULT_MAX_BYTES } from "@oh-my-pi/pi-coding-agent/tools/streaming-output";
 import { WriteTool } from "@oh-my-pi/pi-coding-agent/tools/write";
 import { quotePosixArgument } from "@oh-my-pi/pi-coding-agent/utils/shell-quote";
 import { Shell } from "@oh-my-pi/pi-natives";
@@ -214,6 +215,15 @@ describe("conflict selectors", () => {
 });
 
 describe("help:// selectors", () => {
+	it("omits generated numbers only for complete, unselected help topics", async () => {
+		session = { ...session, settings: Settings.isolated({ readLineNumbers: true }) };
+		const long = "line\n".padEnd(DEFAULT_MAX_BYTES + 1, "x");
+		evalTool = { docTopics: () => ({ browser: "alpha\n2|literal", long }) } as unknown as Tool;
+		expect(await read("help://eval/browser")).toBe("alpha\n2|literal");
+		expect(await read("help://eval/browser:1-1")).toStartWith("1|alpha");
+		expect(await read("help://eval/long")).toStartWith("1|line");
+	});
+
 	// A reviewer subagent without eval still reads and lists the eval docs its assignment links.
 	it("serves eval doc topics in a session without the eval tool", async () => {
 		const helpers = await read("help://eval/helpers");

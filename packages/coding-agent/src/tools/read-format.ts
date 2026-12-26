@@ -363,6 +363,7 @@ export interface InMemoryTextOptions {
 	programmatic?: boolean;
 	raw?: boolean;
 	immutable?: boolean;
+	omitWholeDocumentLineNumbers?: boolean;
 }
 
 /**
@@ -472,6 +473,10 @@ export async function buildInMemoryTextResult(
 		startLine = requestedStart;
 		selectedRange = sliceLineRange(text, allLines, startLine, endLine);
 		truncation = truncateHead(selectedRange, { maxBytes });
+	}
+	// Decide after paging: a partial document still needs line numbers for recovery.
+	if (options.omitWholeDocumentLineNumbers && options.immutable && !truncation.truncated) {
+		displayMode.lineNumbers = false;
 	}
 	const startLineDisplay = startLine + 1;
 	const joinSelectedLines = (): string =>

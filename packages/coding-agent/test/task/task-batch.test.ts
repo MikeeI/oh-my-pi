@@ -421,8 +421,8 @@ describe("task.batch spawning", () => {
 
 		const text = firstText(result);
 		expect(text).toContain("Spawned 2 background agents");
-		expect(text).toContain("- `Alpha`");
-		expect(text).toContain("- `Beta`");
+		expect(text).toContain("- agent/job `Alpha`");
+		expect(text).toContain("- agent/job `Beta`");
 		expect(result.details?.progress?.map(progress => progress.id)).toEqual(["Alpha", "Beta"]);
 		expect(result.details?.async?.state).toBe("running");
 		await Promise.all([manager.getJob("Alpha")?.promise, manager.getJob("Beta")?.promise]);
@@ -505,7 +505,7 @@ describe("task.batch spawning", () => {
 			tasks: [{ name: "Solo", task: "Do the thing." }],
 		} as TaskParams);
 
-		expect(firstText(result)).toContain("Spawned agent `Solo`");
+		expect(firstText(result)).toContain("Spawned agent/job `Solo`");
 		const job = manager.getJob(result.details?.async?.jobId ?? "");
 		await job?.promise;
 		expect(job?.status).toBe("completed");
@@ -534,7 +534,7 @@ describe("task.batch spawning", () => {
 			schemaMode: "strict",
 		} as TaskParams);
 
-		expect(firstText(result)).toContain("Spawned agent `Flat`");
+		expect(firstText(result)).toContain("Spawned agent/job `Flat`");
 		const job = manager.getJob(result.details?.async?.jobId ?? "");
 		await job?.promise;
 		expect(job?.status).toBe("completed");

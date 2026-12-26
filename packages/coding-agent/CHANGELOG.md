@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Full skill instructions, help topics and published agent reports omit generated line numbers. Explicit ranges retain their numbering.
+- Todo results list each task once with its status. Spawn feedback shows a shared agent/job ID once.
+
+### Fixed
+
+- Tool results no longer repeat the same recovery link for both a page limit and a column cut.
+
 ## [19.8.14] - 2026-12-24
 
 ### Added

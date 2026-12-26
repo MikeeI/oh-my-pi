@@ -58,13 +58,13 @@ describe("skill:// resolution honors skills.customDirectories (#7190)", () => {
 	}
 
 	const resolve = (name: string) => new SkillProtocolHandler().resolve(parseInternalUrl(`skill://${name}/`));
-	function reader(cwd = root) {
+	function reader(cwd = root, settings?: Settings) {
 		const session: ToolSession = {
 			cwd,
 			hasUI: false,
 			getSessionFile: () => null,
 			getSessionSpawns: () => "*",
-			settings: Settings.isolated(),
+			settings: settings ?? Settings.isolated(),
 		};
 		const tool = new ReadTool(session);
 		return (path: string) => tool.execute("read-skill", { path });
@@ -85,6 +85,22 @@ describe("skill:// resolution honors skills.customDirectories (#7190)", () => {
 		expect(tail).not.toContain("body-25");
 		for (let n = 26; n <= 30; n++) expect(tail).toContain(`body-${n}`);
 		expect(tail).not.toContain("custom skill.");
+	});
+
+	it("keeps literal line prefixes in whole instructions and numbers only selected ranges and companion files", async () => {
+		const body = "9|literal prefix\n" + "instruction ".repeat(20) + "\nend";
+		const file = await writeSkill(root, "whole", body);
+		await Bun.write(path.join(root, "whole", "notes.md"), "companion");
+		await activate([root]);
+		const read = reader(
+			root,
+			Settings.isolated({ readLineNumbers: true, "read.defaultLimit": 3, "tools.outputMaxColumns": 20 }),
+		);
+		const whole = await read("skill://whole");
+		expect(text(whole)).toBe(`[Skill file: ${file}]\n${makeSkillMd("whole", root)}${body}`);
+		expect(whole.details?.rowPrefixes).toBe(false);
+		expect(text(await read("skill://whole:1-1"))).toContain("1|---");
+		expect(text(await read("skill://whole/notes.md"))).toContain("1|companion");
 	});
 
 	it("exposes the file location for a helper in another plugin (#8740)", async () => {
