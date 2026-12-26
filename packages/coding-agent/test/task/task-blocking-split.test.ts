@@ -71,7 +71,7 @@ describe("task per-item blocking split", () => {
 		expect(text).toContain('id="ScoutOne"');
 		expect(text).toContain("ScoutOne output.");
 		expect(text).toContain("Spawned 1 background agent");
-		expect(text).toContain("- `WorkerOne` (job `WorkerOne`)");
+		expect(text).toContain("- agent/job `WorkerOne`");
 		expect(text).not.toContain("WorkerOne output.");
 
 		expect(result.details?.results.map(r => r.id)).toEqual(["ScoutOne"]);

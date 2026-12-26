@@ -248,8 +248,13 @@ function formatLimitNotice(reached: number, noun: string, suggestion: number | u
 /** Format notices from OutputMeta for LLM consumption; empty when none apply. */
 export function formatOutputNotice(meta: OutputMeta | undefined): string {
 	if (!meta) return "";
+	return renderOutputNotice(meta, false);
+}
+
+function renderOutputNotice(meta: OutputMeta, repeatRecovery: boolean): string {
 	const parts: string[] = [];
-	if (meta.truncation) parts.push(formatTruncationMetaNotice(meta.truncation, meta.source));
+	const truncationNotice = meta.truncation ? formatTruncationMetaNotice(meta.truncation, meta.source) : "";
+	if (truncationNotice) parts.push(truncationNotice);
 	if (meta.artifactError) parts.push(formatArtifactErrorNotice(meta.artifactError));
 
 	const { matchLimit, resultLimit, headLimit, columnTruncated: c }: LimitsMeta = meta.limits ?? {};
@@ -274,7 +279,8 @@ export function formatOutputNotice(meta: OutputMeta | undefined): string {
 			columnNotice += `. Use ${selectorBase}:raw:${first}-${first} to read line ${first} ${cap}`;
 			if (last > first) columnNotice += `; cut lines run to line ${last}, each read the same way`;
 		} else if (c.artifactId != null) {
-			columnNotice += `. ${formatFullOutputReference(c.artifactId, c.artifactElidedBytes)}`;
+			const reference = formatFullOutputReference(c.artifactId, c.artifactElidedBytes);
+			if (repeatRecovery || !truncationNotice.endsWith(`. ${reference}`)) columnNotice += `. ${reference}`;
 		}
 		parts.push(columnNotice);
 	}
@@ -294,5 +300,14 @@ export function stripOutputNotice(text: string, meta: OutputMeta | undefined): s
 	if (!notice) return text;
 	// Match regardless of trailing whitespace on either side (callers trim, diagnostics/OutputSink pad).
 	const trimmedText = text.trimEnd();
-	return trimmedText.endsWith(notice) ? stripTrailingNotice(trimmedText, notice, false) : text;
+	if (trimmedText.endsWith(notice)) return stripTrailingNotice(trimmedText, notice, false);
+	// Persisted results can carry the same recovery link after both the page and the column notice.
+	if (
+		meta?.truncation?.artifactId != null &&
+		meta.truncation.artifactId === meta.limits?.columnTruncated?.artifactId
+	) {
+		const previousNotice = renderOutputNotice(meta, true).trimEnd();
+		if (trimmedText.endsWith(previousNotice)) return stripTrailingNotice(trimmedText, previousNotice, false);
+	}
+	return text;
 }

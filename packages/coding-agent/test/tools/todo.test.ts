@@ -138,15 +138,15 @@ describe("TodoTool operations", () => {
 		const { run } = setup();
 		const initial = await run({ op: "init", list: [{ phase: "Execution", items: ["status", "diagnostics"] }] });
 		expect(statuses(initial)).toEqual(["in_progress", "pending"]);
-		expect(text(initial)).toContain("Remaining items (2):");
-		expect(text(initial)).toContain("status [in_progress] (Execution)");
-		expect(text(initial)).toContain("diagnostics [pending] (Execution)");
+		expect(text(initial)).toContain("Overall: 0/2 done, 2 open.");
+		expect(text(initial)).toContain("  Execution:\n    - [in_progress] status\n    - [pending] diagnostics");
+		expect(text(initial)).not.toContain("Remaining items (");
 
 		const done = await run({ op: "done", task: "status" });
 		expect(statuses(done)).toEqual(["completed", "in_progress"]);
 		expect(done.details?.completedTasks).toEqual([{ phase: "Execution", content: "status" }]);
-		expect(text(done)).toContain("Remaining items (1):");
-		expect(text(done)).toContain("diagnostics [in_progress] (Execution)");
+		expect(text(done)).toContain("Overall: 1/2 done, 1 open.");
+		expect(text(done)).toContain("  Execution:\n    - [completed] status\n    - [in_progress] diagnostics");
 		expect(text(await run({ op: "done", task: "diagnostics" }))).toContain("Remaining items: none.");
 	});
 

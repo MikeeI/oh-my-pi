@@ -41,6 +41,22 @@ const limitsOnly: OutputMeta = {
 };
 
 describe("stripOutputNotice", () => {
+	it("shares identical recovery instructions without losing distinct selectors or breaking persisted notices", () => {
+		const meta: OutputMeta = {
+			...tailTruncation,
+			limits: { columnTruncated: { maxColumn: 768, unit: "bytes", artifactId: "abc123" } },
+		};
+		const notice = formatOutputNotice(meta);
+		const reference = "Read local://abc123.log for full output";
+		expect(notice.split(reference)).toHaveLength(2);
+		expect(notice).toContain("Some lines truncated to 768 bytes");
+		const previous = `${notice.slice(0, -1)}. ${reference}]`;
+		expect(stripOutputNotice(`body${previous}`, meta)).toBe("body");
+		const ranged = formatOutputNotice({ ...meta, truncation: { ...truncation.truncation!, artifactId: "abc123" } });
+		expect(ranged).toContain("local://abc123.log:3-6");
+		expect(ranged).toContain(reference);
+	});
+
 	it.each([
 		["middle truncation", truncation, "[Showing"],
 		["tail truncation with artifact", tailTruncation, "local://abc123.log"],

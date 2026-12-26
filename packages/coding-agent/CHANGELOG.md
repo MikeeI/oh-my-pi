@@ -300,6 +300,14 @@
 - Sessions can be resumed and prompted again even if saved assistant messages lack model information, as in some imported sessions ([#24448](https://github.com/can1357/oh-my-pi/issues/24448)).
 - Lines containing only tool commands no longer trigger a critical bash approval prompt just because a quoted argument contains shell metacharacters ([#24201](https://github.com/can1357/oh-my-pi/issues/24201)).
 - Answers to `ask` forms survive `/shake`, automatic shake, and Spotlight compaction, so the agent doesn’t ask the same questions again ([#24075](https://github.com/can1357/oh-my-pi/issues/24075)).
+### Changed
+
+- Full skill instructions, help topics and published agent reports omit generated line numbers. Explicit ranges retain their numbering.
+- Todo results list each task once with its status. Spawn feedback shows a shared agent/job ID once.
+
+### Fixed
+
+- Tool results no longer repeat the same recovery link for both a page limit and a column cut.
 
 ## [19.8.14] - 2026-12-24
 

@@ -3433,6 +3433,12 @@ export class ReadTool implements AgentTool<typeof readSchema, ReadToolDetails>, 
 					sourcePath: absolutePath,
 					entityLabel: "file",
 					ignoreResultLimits: true,
+					omitWholeDocumentLineNumbers:
+						!programmatic &&
+						parsed.kind === "none" &&
+						located !== undefined &&
+						extractUriScheme(located.url) === "skill" &&
+						path.basename(absolutePath) === "SKILL.md",
 					programmatic,
 					immutable,
 				});
@@ -3757,19 +3763,28 @@ export class ReadTool implements AgentTool<typeof readSchema, ReadToolDetails>, 
 						: undefined;
 
 					const shouldAddHashLines = !rawSelector && displayMode.hashLines;
-					const shouldAddLineNumbers = rawSelector ? false : shouldAddHashLines ? false : displayMode.lineNumbers;
+					const isWholeFile =
+						reachedEof &&
+						offset === undefined &&
+						limit === undefined &&
+						!wasTruncated &&
+						prefixLines === undefined;
+					// Only published local agent results take this file route. Live status and field lookups stay virtual.
+					const completeAgentResult =
+						isWholeFile &&
+						!cuts.cut &&
+						!programmatic &&
+						parsed.kind === "none" &&
+						located !== undefined &&
+						extractUriScheme(located.url) === "agent";
+					const shouldAddLineNumbers =
+						!rawSelector && !shouldAddHashLines && displayMode.lineNumbers && !completeAgentResult;
 					let hashContext: HashlineHeaderContext | undefined;
 					if (shouldAddHashLines && collectedLines.length > 0 && !firstLineExceedsLimit) {
 						// The tag is a content hash of the WHOLE file, so any anchor the
 						// model returns validates while the live file is unchanged. The
 						// buffered text is that whole file; above the snapshot cap only a
 						// non-truncated whole-file window of whole lines can supply it.
-						const isWholeFile =
-							reachedEof &&
-							offset === undefined &&
-							limit === undefined &&
-							!wasTruncated &&
-							prefixLines === undefined;
 						const wholeText =
 							buffered?.normalizedText ??
 							(isWholeFile
@@ -4200,6 +4215,7 @@ export class ReadTool implements AgentTool<typeof readSchema, ReadToolDetails>, 
 			sourceStartLine: resource.sourceStartLine,
 			sourceInternal: url,
 			entityLabel: notebook ? "notebook" : "resource",
+			omitWholeDocumentLineNumbers: !programmatic && parsedSel.kind === "none" && extractUriScheme(url) === "help",
 			ignoreResultLimits:
 				(resource.unbounded ?? spec.unbounded === true) || (programmatic && isRawSelector(parsedSel)),
 			programmatic,
