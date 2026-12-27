@@ -182,6 +182,7 @@ import {
 	sendsVideoInputOnWire,
 } from "./vision-guard";
 import { applyFinalizeResult, createInitialAssistantMessage, failStream, finishStream } from "./assistant-stream";
+import { withMistralBudgetRoute } from "./mistral-budget-route";
 import { applyVibeHeaders, applyVibeMetadata, isVibeAttribution } from "./mistral-vibe-attribution";
 
 export { applyOpenRouterRoutingVariant } from "./openai-shared";
@@ -2299,7 +2300,7 @@ export const streamOpenAICompletions: StreamFunction<"openai-completions"> = (mo
 	const resolvedModel = resolveOpenAICompletionsCompat(model);
 	// Defused here, where the healing scanner is built: no caller gets one without the other.
 	return withDefusedToolMarkup(resolvedModel, context, wire =>
-		withReplaySafeStreamRetry(resolvedModel, wire, options, streamOpenAICompletionsOnce, {
+		withReplaySafeStreamRetry(resolvedModel, wire, options, withMistralBudgetRoute(streamOpenAICompletionsOnce), {
 			retryEmptyCompletion: true,
 			retryProviderErrors: options?.maxHttpAttempts === undefined,
 			maxProviderErrorRetries: 1,

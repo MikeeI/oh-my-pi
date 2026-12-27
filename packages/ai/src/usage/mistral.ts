@@ -28,7 +28,7 @@ const MISTRAL_BUDGETS = [
 	{ key: "api_budget", limitId: "mistral:api:monthly", windowId: "api-monthly", label: "API Monthly" },
 ] as const;
 
-function budgetUrl(baseUrl?: string): string {
+export function mistralBudgetUrl(baseUrl?: string): string {
 	const trimmed = baseUrl?.trim().replace(/\/+$/, "");
 	if (!trimmed) return `${DEFAULT_API_BASE}${BUDGET_PATH}`;
 	// Model base URLs carry the `/v1` API prefix; bare hosts get it appended.
@@ -94,7 +94,7 @@ async function fetchMistralUsage(params: UsageFetchParams, ctx: UsageFetchContex
 	if (!bearer) return null;
 	headers.authorization = `Bearer ${bearer}`;
 
-	const url = budgetUrl(params.baseUrl);
+	const url = mistralBudgetUrl(params.baseUrl);
 	let payload: unknown;
 	try {
 		const response = await ctx.fetch(url, { headers, signal: params.signal });

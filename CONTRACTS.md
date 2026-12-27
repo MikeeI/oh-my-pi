@@ -940,20 +940,25 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: `packages/ai/test/mistral-usage.test.ts`.
 - Proof: `momp usage` with a Vibe sign-in key or Vibe OIDC login renders both budgets.
 
-### `MOMP-MISTRAL-VIBE-ATTRIBUTION` — Mistral Vibe request attribution
+### `MOMP-MISTRAL-VIBE-ATTRIBUTION` — Mistral budget order and Vibe request attribution
 
 - Disposition: `MOMP-EIGEN`.
-- Contract: a request of the `mistral` provider whose `compat.extraBody` sets `metadata.call_source` to `vibe_code` is attributed to the plan's Vibe allowance, not API credits.
-- Contract: such a request carries the Vibe CLI's `Mistral-Vibe/<version>` User-Agent, an `x-affinity` session header, and a `metadata` block naming the client, host, and turn.
+- Contract: a request of the `mistral` provider whose `compat.extraBody` sets `metadata.call_source` to `vibe_code` spends the account's API budget first, then its Vibe budget, then the API again.
+- Contract: the API route sends no operator `metadata`, because any non-empty `call_type` or `call_source` bills Vibe.
+- Contract: the route comes from `GET /v1/billing/budget`, cached for 60 seconds per account; an unavailable budget keeps the last known route, or Vibe when none is known.
+- Contract: a 402 before any output retries once on the other budget; a second 402 reaches the caller.
+- Contract: a Vibe-routed request carries the Vibe CLI's `Mistral-Vibe/<version>` User-Agent, an `x-affinity` session header, and a `metadata` block naming the client, host, and turn.
 - Contract: `call_type`, `session_id`, and `message_id` come from the running conversation; operator-supplied metadata fields are preserved.
 - Contract: identical prompts in successive turns have distinct IDs that remain stable through tool continuations.
 - Contract: `x-session-id`, which only this client sends, is absent from attributed requests.
-- Owner: `packages/ai/src/providers/mistral-vibe-attribution.ts`, applied from `packages/ai/src/providers/openai-completions.ts`.
+- Owner: `packages/ai/src/providers/mistral-budget-route.ts` (route choice) and `packages/ai/src/providers/mistral-vibe-attribution.ts` (Vibe request identity), applied from `packages/ai/src/providers/openai-completions.ts`.
 - Reason: Mistral routes a completion to the Vibe allowance only on that body marker; the credential's origin and the User-Agent are not consulted.
+- Reason: Mistral never falls over between the two budgets, so a fixed marker leaves the API budget unused and fails once Vibe is spent.
 - Implementation constraint: the opt-in must stay in operator `models.yml`, never in `providers/mistral.kdl`, so a fork default cannot reroute other credentials' billing.
 - Contract: attributed requests omit `X-Stainless-Timeout`, which the Vibe CLI never sends.
 - Coverage: upstream v19.8.4 removes the `omitStainlessTimeoutHeader` stream option with the Factory Droid provider; `isVibeAttribution` alone now drops the header.
-- Proof: one attributed request moves `vibe_budget.usage_percentage` while `api_budget.usage_percentage` holds.
+- Proof: `packages/ai/test/mistral-budget-route.test.ts`.
+- Proof: with API budget left, one request moves `api_budget.usage_percentage` while `vibe_budget.usage_percentage` holds.
 - Verification gap: attribution is undocumented Mistral behavior; it can change without notice.
 
 ### `MOMP-MISTRAL-VIBE-OIDC` — Vibe CLI OIDC login and broker delivery for `mistral`

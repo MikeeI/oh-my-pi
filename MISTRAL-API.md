@@ -78,6 +78,11 @@ Same ID token, model `mistral-small-latest`, `max_tokens: 5`, varying only `meta
 {"object":"error","message":"Your organization has no API plan. With a Vibe API key, calls from third-party tools count as API usage. Enable pay-as-you-go on https://admin.mistral.ai/subscription/upgrade?source=vibe_key, or use Mistral Vibe: https://mistral.ai/products/vibe. How we count usage: https://docs.mistral.ai/admin/billing-usage/subscriptions","type":"billing_no_api_budget_configured","param":null,"code":"2314","raw_status_code":402}
 ```
 
+Paid account, API key, measured on 2026-12-27 with the Vibe budget at 100 % and the API budget at 30 %:
+
+- With `call_source: vibe_code`: 402 `billing_vibe_budget_exhausted` (code `2304`); the API budget is not used.
+- Without `metadata`: 200, billed to `api_budget`.
+
 ## Endpoints observed
 
 - `GET /v1/models` returns 51 models with the OIDC bearer, including `mistral-vibe-cli-latest`, `mistral-vibe-cli-with-tools`, and `mistral-vibe-cli-fast`.
@@ -139,9 +144,10 @@ Same ID token, model `mistral-small-latest`, `max_tokens: 5`, varying only `meta
 
 - `project-settings-omp/data/sync/agent/models.yml` sets at provider level under `mistral`:
   `compat.extraBody.metadata.call_source: vibe_code`.
-- That marker routes MOMP Mistral requests to the Vibe budget (test matrix above).
+- That marker enables MOMP's budget order: API budget first, then Vibe, then API again.
+- MOMP reads both budgets at most once per minute and sends the marker only on requests meant for the Vibe budget.
 - While that marker is set, MOMP lends the local Vibe CLI OIDC session (`$VIBE_HOME/oidc_tokens.json`, default `~/.vibe`) to the `mistral` provider as an OAuth credential; no refresh-token copy is stored in OMP.
-- Completion and model-discovery requests use the ID token with both tenant headers, the `Mistral-Vibe/3.2.4` User-Agent, and the Vibe attribution metadata; `momp usage` reads `/v1/billing/budget` with the same ID token and tenant headers.
+- Completion and model-discovery requests use the ID token with both tenant headers; Vibe-routed completions add the `Mistral-Vibe/3.2.4` User-Agent and the Vibe attribution metadata; `momp usage` reads `/v1/billing/budget` with the same ID token and tenant headers.
 - Token refresh is demand-driven under Vibe's refresh lock and writes the rotated bundle back compare-and-swap, preserving `tenant`, `nonce`, `session_id`, and other entries; a peer rotation is reused instead of refreshing twice.
 - A rejected refresh (`invalid_grant`) reports that the Vibe sign-in must be renewed and leaves the shared store untouched; transient refresh errors also leave it untouched.
 - Removing the marker withdraws the OIDC source so stored or environment API keys use their normal precedence.

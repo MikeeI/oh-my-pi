@@ -86,6 +86,9 @@
 - The request that detects a revoked stored login no longer reports a missing API key or switches to another account or key when the intended account remains usable ([#24507](https://github.com/can1357/oh-my-pi/pull/24507) by [@will-bogusz](https://github.com/will-bogusz)).
 - `omp usage clients` now excludes requests outside the selected time window, even for continuously active clients ([#24367](https://github.com/can1357/oh-my-pi/pull/24367) by [@will-bogusz](https://github.com/will-bogusz)).
 - The auth gateway now preserves the provider’s `Retry-After` header on HTTP 429 responses to non-streaming chat requests ([#24366](https://github.com/can1357/oh-my-pi/pull/24366) by [@will-bogusz](https://github.com/will-bogusz)).
+### Changed
+
+- Mistral models configured for Vibe billing now use up the monthly API budget first, then switch to the Vibe budget, and return to the API once both are spent.
 
 ## [19.8.13] - 2026-12-24
 
