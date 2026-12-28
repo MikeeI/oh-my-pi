@@ -26,6 +26,7 @@ import {
 	collectAllShakeRegions,
 	COMPACTION_RECOVERY_BAND,
 	compact,
+	type CompactionPromptTemplates,
 	compactionContextTokens,
 	countResponsesHistoryTokens,
 	createCompactionSummaryMessage,
@@ -185,6 +186,7 @@ import {
 } from "./session-stats";
 import { resolveSpeculationLeadTokens, SPECULATION_LEAD_MIN_TOKENS } from "./speculation-lead";
 import { ASYNC_NOTIFY_MESSAGE_TYPE } from "./transcript/messages";
+import { resolveUserCompactionPromptTemplates } from "../prompts/compaction-prompt-source";
 import experimentalContextNotesReminderPrompt from "../prompts/system/experimental-context-notes-reminder.md" with { type: "text" };
 import experimentalContextRolloverPrompt from "../prompts/system/experimental-context-rollover.md" with { type: "text" };
 import lengthStopRetryTemplate from "../prompts/system/length-stop-retry.md" with { type: "text" };
@@ -1005,8 +1007,12 @@ export class SessionMaintenance {
 		return this.#host.goalModeState();
 	}
 
+	/** Resolved once at session start so an unusable override fails there instead of at the context limit. */
+	readonly #compactionPromptTemplates: CompactionPromptTemplates;
+
 	constructor(host: SessionMaintenanceHost) {
 		this.#host = host;
+		this.#compactionPromptTemplates = resolveUserCompactionPromptTemplates(host.settings.getAgentDir());
 	}
 
 	/** Experimental rollover is safe only when the current effective tool surface can recover its state. */
@@ -5316,6 +5322,7 @@ export class SessionMaintenance {
 		telemetry: SummaryOptions["telemetry"],
 	): SummaryOptions {
 		return {
+			promptTemplates: this.#compactionPromptTemplates,
 			metadata: this.#host.agent.metadataForProvider(candidate.provider),
 			convertToLlm,
 			buildProviderContext: (summarized, retained, signal, model) =>

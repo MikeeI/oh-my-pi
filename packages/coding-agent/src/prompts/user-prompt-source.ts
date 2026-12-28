@@ -2,9 +2,15 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { isEnoent } from "@oh-my-pi/pi-utils";
 
+const PROMPT_DIRECTORY_BY_KIND = {
+	tool: "tools",
+	agent: "agents",
+	compaction: "compaction",
+} as const;
+
 export interface UserPromptSourceOptions {
 	agentDir: string;
-	kind: "tool" | "agent";
+	kind: keyof typeof PROMPT_DIRECTORY_BY_KIND;
 	name: string;
 	bundledSource: string;
 }
@@ -16,7 +22,12 @@ export interface UserPromptSource {
 
 /** An absent override falls back; a selected but unusable file is a configuration error. */
 export function resolveUserPromptSource(options: UserPromptSourceOptions): UserPromptSource {
-	const overridePath = path.resolve(options.agentDir, "prompts", `${options.kind}s`, `${options.name}.md`);
+	const overridePath = path.resolve(
+		options.agentDir,
+		"prompts",
+		PROMPT_DIRECTORY_BY_KIND[options.kind],
+		`${options.name}.md`,
+	);
 	const label = `${options.name} ${options.kind} prompt`;
 
 	let stat: fs.Stats | undefined;

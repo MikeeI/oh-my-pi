@@ -94,6 +94,7 @@ import {
 	trimRemoteCompactionInputToContextWindow,
 	withOpenAiRemoteCompactionPreserveData,
 } from "./openai";
+import anthropicCompactionInstructionsPrompt from "./prompts/anthropic-compaction-instructions.md" with { type: "text" };
 import autoHandoffThresholdFocusPrompt from "./prompts/auto-handoff-threshold-focus.md" with { type: "text" };
 import compactionShortSummaryPrompt from "./prompts/compaction-short-summary.md" with { type: "text" };
 import compactionSummaryPrompt from "./prompts/compaction-summary.md" with { type: "text" };
@@ -646,9 +647,19 @@ export function findCutPoint(
 // Summarization
 // ============================================================================
 
-const SUMMARIZATION_PROMPT = prompt.render(compactionSummaryPrompt);
+/** Prompt template sources that instruct the local and the Anthropic-native summarizer. */
+export interface CompactionPromptTemplates {
+	summary: string;
+	updateSummary: string;
+	/** Wraps the summary prompt as `basePrompt`, beside optional `extraContext` and `customInstructions`. */
+	anthropicInstructions: string;
+}
 
-const UPDATE_SUMMARIZATION_PROMPT = prompt.render(compactionUpdateSummaryPrompt);
+export const BUNDLED_COMPACTION_PROMPT_TEMPLATES: CompactionPromptTemplates = {
+	summary: compactionSummaryPrompt,
+	updateSummary: compactionUpdateSummaryPrompt,
+	anthropicInstructions: anthropicCompactionInstructionsPrompt,
+};
 
 const SHORT_SUMMARY_PROMPT = prompt.render(compactionShortSummaryPrompt);
 
@@ -716,6 +727,8 @@ function shouldRetryHandoffWithAutoToolChoice(response: AssistantMessage): boole
  */
 export interface SummaryOptions {
 	promptOverride?: string;
+	/** Replaces {@link BUNDLED_COMPACTION_PROMPT_TEMPLATES}; `promptOverride` still wins over the summary prompts. */
+	promptTemplates?: CompactionPromptTemplates;
 	extraContext?: string[];
 	/** Additional summary context fetched only when a compaction request consumes it. */
 	loadExtraContext?: () => Promise<string[] | undefined>;
@@ -1142,10 +1155,9 @@ async function summarizeConversationWindow(
 	options: SummaryOptions | undefined,
 ): Promise<string> {
 	// Use update prompt if we have a previous summary, otherwise initial prompt
-	let basePrompt = escapedPreviousSummary ? UPDATE_SUMMARIZATION_PROMPT : SUMMARIZATION_PROMPT;
-	if (options?.promptOverride) {
-		basePrompt = options.promptOverride;
-	}
+	const templates = options?.promptTemplates ?? BUNDLED_COMPACTION_PROMPT_TEMPLATES;
+	let basePrompt =
+		options?.promptOverride || prompt.render(escapedPreviousSummary ? templates.updateSummary : templates.summary);
 	if (customInstructions) {
 		basePrompt = `${basePrompt}\n\nAdditional focus: ${customInstructions}`;
 	}
@@ -2492,6 +2504,7 @@ export async function compact(
 	let nativeToolChanges: Record<string, unknown>[] | undefined;
 	if (!usedRemoteCompaction && settings.remoteEnabled !== false && shouldUseAnthropicNativeCompaction(model)) {
 		const previousNative = getPreservedAnthropicCompactionData(previousPreserveData);
+		const promptTemplates = summaryOptions.promptTemplates ?? BUNDLED_COMPACTION_PROMPT_TEMPLATES;
 		// Natively when this provider wrote the previous summary, as text otherwise.
 		const previousSummaryMessage = createPreviousSummaryMessage(
 			previousNative?.provider === model.provider
@@ -2580,7 +2593,8 @@ export async function compact(
 					context,
 					filesDueBefore,
 					instructions: buildAnthropicCompactionInstructions(
-						summaryOptions.promptOverride ?? SUMMARIZATION_PROMPT,
+						promptTemplates.anthropicInstructions,
+						summaryOptions.promptOverride ?? prompt.render(promptTemplates.summary),
 						customInstructions,
 						formatAdditionalContext(summaryOptions.extraContext).trim() || undefined,
 					),

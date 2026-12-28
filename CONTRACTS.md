@@ -307,6 +307,25 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: session-profile cases in `test/session/model-mentions.test.ts` and reload cases in `test/rpc.test.ts`.
 - Proof: `system-prompt inspect --subagent scout --json` against the source CLI and deployed Settings templates.
 
+### `MOMP-COMPACTION-PROMPT-OVERRIDES` — Profile-scoped compaction prompts
+
+- Disposition: `MOMP-EIGEN`.
+- Contract: `prompts/compaction/` under the active user agent directory overrides the matching bundled compaction prompts.
+- Contract: supported sources are `compaction-summary.md`, `compaction-update-summary.md`, and `anthropic-compaction-instructions.md`.
+- Contract: absent sources use bundled defaults; empty, unreadable, non-regular, dangling, or unrenderable sources fail session construction.
+- Contract: sessions and advisors resolve the sources once at start, so edits reach new sessions only.
+- Contract: an extension's `session.compacting` prompt keeps precedence over both summary sources.
+- Contract: OpenAI-native compaction sends none of these sources.
+- Owner: `packages/agent/src/compaction/compaction.ts` owns the bundled templates and `SummaryOptions.promptTemplates`.
+- Owner: `packages/agent/src/compaction/anthropic.ts#buildAnthropicCompactionInstructions` renders the selected Anthropic wrapper.
+- Owner: `src/prompts/compaction-prompt-source.ts` selects and validates sources through the strict boundary in `src/prompts/user-prompt-source.ts`.
+- Owner: `src/session/session-maintenance.ts` and `src/session/session-advisors.ts` pass the selected templates to compaction.
+- Owner: project-settings `data/sync/agent/prompts/compaction/` owns editable deployed copies.
+- Reason: upstream embeds these prompts and offers only a per-run extension hook, which cannot replace the update prompt or the wrapper separately.
+- Required action: keep bundled prompts upstream-identical and include every managed override in upstream prompt-drift review.
+- Proof: `test/session/compaction-prompt-overrides.test.ts`.
+- Proof: runtime rendering through `scripts/inspect-tool-prompt-overrides.ts`.
+
 ### `MOMP-PROMPT-INSPECT` — Provider prompt inspection
 
 - Disposition: `MOMP-EIGEN`.

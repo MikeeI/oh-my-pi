@@ -27,7 +27,6 @@ import {
 import { isRecord, prompt } from "@oh-my-pi/pi-utils";
 import { type InstrumentedChatSpanOptions, instrumentedCompleteSimple } from "../telemetry";
 import type { AgentMessage } from "../types";
-import anthropicCompactionInstructionsPrompt from "./prompts/anthropic-compaction-instructions.md" with { type: "text" };
 
 export const ANTHROPIC_COMPACTION_PRESERVE_KEY = "anthropicCompaction";
 
@@ -207,11 +206,12 @@ export function findAnthropicCompactionCut(
 
 /** Instructions replace the API default; the request contains only summarized messages. */
 export function buildAnthropicCompactionInstructions(
+	instructionsTemplate: string,
 	basePrompt: string,
 	customInstructions: string | undefined,
 	extraContext: string | undefined,
 ): string {
-	return prompt.render(anthropicCompactionInstructionsPrompt, {
+	return prompt.render(instructionsTemplate, {
 		basePrompt,
 		customInstructions,
 		extraContext,

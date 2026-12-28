@@ -1,6 +1,9 @@
 import * as path from "node:path";
+import { buildAnthropicCompactionInstructions } from "@oh-my-pi/pi-agent-core/compaction";
+import { prompt } from "@oh-my-pi/pi-utils";
 import { Settings } from "../src/config/settings";
 import { EditTool } from "../src/edit";
+import { resolveUserCompactionPromptTemplates } from "../src/prompts/compaction-prompt-source";
 import type { ToolSession } from "../src/tools";
 import { getEvalDocTopics } from "../src/tools/eval-doc-topics";
 import { MemoryReflectTool } from "../src/tools/memory-reflect";
@@ -27,6 +30,9 @@ const session: ToolSession = {
 const agents = getEvalDocTopics({ agentDir, py: true, js: true, spawns: PROBE_SPAWNS, evalTools: true }).agents;
 if (agents === undefined) throw new Error("The runtime prompt probe requires the Eval agents topic.");
 
+const compactionTemplates = resolveUserCompactionPromptTemplates(agentDir);
+const compactionSummary = prompt.render(compactionTemplates.summary);
+
 // Entry names identify prompt sources rather than wire tools: Replace and Sloppy share the Edit wire name.
 // Direct description owners also inspect gated tools without enabling or executing their backends.
 const tools = [
@@ -35,5 +41,16 @@ const tools = [
 	{ name: "sloppy", description: new EditTool(session, "sloppy").description },
 	{ name: "security-scan", description: new SecurityScanTool(session).description },
 	{ name: "reflect", description: new MemoryReflectTool(session).description },
+	{ name: "compaction-summary", description: compactionSummary },
+	{ name: "compaction-update-summary", description: prompt.render(compactionTemplates.updateSummary) },
+	{
+		name: "anthropic-compaction-instructions",
+		description: buildAnthropicCompactionInstructions(
+			compactionTemplates.anthropicInstructions,
+			compactionSummary,
+			undefined,
+			undefined,
+		),
+	},
 ];
 console.log(JSON.stringify({ blocks: [], tools }));

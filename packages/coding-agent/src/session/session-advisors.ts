@@ -14,6 +14,7 @@ import {
 } from "@oh-my-pi/pi-agent-core";
 import {
 	canReplayRemoteCompaction,
+	type CompactionPromptTemplates,
 	type CompactionResult,
 	compact,
 	compactionContextTokens,
@@ -45,6 +46,7 @@ import { modelsAreEqual } from "@oh-my-pi/pi-catalog/models";
 import { extractHttpStatusFromError, logger, prompt } from "@oh-my-pi/pi-utils";
 import type { AdvisorConfig } from "../advisor/advisor-config-types";
 import type { ExtensionAgentIdentity } from "../extensibility/extensions/types";
+import { resolveUserCompactionPromptTemplates } from "../prompts/compaction-prompt-source";
 import {
 	ADVISOR_SYNC_BACKLOG_MODES,
 	type AdvisorReviewMode,
@@ -716,8 +718,11 @@ export class SessionAdvisors {
 	#pendingAdvisorCardEvents = new Set<Promise<void>>();
 	#advisorYieldQueueUnsubscribe: (() => void) | undefined;
 
+	readonly #compactionPromptTemplates: CompactionPromptTemplates;
+
 	constructor(host: SessionAdvisorsHost, options: SessionAdvisorsOptions) {
 		this.#host = host;
+		this.#compactionPromptTemplates = resolveUserCompactionPromptTemplates(host.settings.getAgentDir());
 		this.#advisorEnabled = options.enabled;
 		this.#advisorTools = options.tools;
 		this.#advisorGetToolContext = options.getToolContext;
@@ -2993,6 +2998,7 @@ export class SessionAdvisors {
 					undefined,
 					signal,
 					{
+						promptTemplates: this.#compactionPromptTemplates,
 						thinkingLevel: advisorCompactionThinkingLevel,
 						convertToLlm: messages => this.#host.convertToLlmForSideRequest(messages, candidate),
 						isUserAuthored: isUserAuthoredMessage,

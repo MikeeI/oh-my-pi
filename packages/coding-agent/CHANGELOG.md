@@ -300,6 +300,10 @@
 - Sessions can be resumed and prompted again even if saved assistant messages lack model information, as in some imported sessions ([#24448](https://github.com/can1357/oh-my-pi/issues/24448)).
 - Lines containing only tool commands no longer trigger a critical bash approval prompt just because a quoted argument contains shell metacharacters ([#24201](https://github.com/can1357/oh-my-pi/issues/24201)).
 - Answers to `ask` forms survive `/shake`, automatic shake, and Spotlight compaction, so the agent doesn’t ask the same questions again ([#24075](https://github.com/can1357/oh-my-pi/issues/24075)).
+### Added
+
+- Customize how Claude and local compaction summarize a session with `compaction-summary.md`, `compaction-update-summary.md`, and `anthropic-compaction-instructions.md` in `~/.omp/agent/prompts/compaction/`.
+
 ### Changed
 
 - Full skill instructions, help topics and published agent reports omit generated line numbers. Explicit ranges retain their numbering.
