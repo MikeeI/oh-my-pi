@@ -47,7 +47,7 @@ async function reloadPlugins(
 		getActiveToolNames: () => [],
 		refreshMCPTools: vi.fn(async (_tools: unknown) => {}),
 		setMCPPromptCommands: vi.fn((_commands: unknown) => {}),
-		refreshSkillsAndCommands: async () => {},
+		refreshSkills: async () => {},
 		reloadSources: AgentSession.prototype.reloadSources,
 		reloadAll: async (reload: () => Promise<unknown>) => {
 			await reload();

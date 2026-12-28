@@ -8615,9 +8615,15 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const result = restartExtensions
 			? await this.extensionRunner?.reloadExtensions(() => host.beforeExtensionStart?.())
 			: null;
-		// A host that shows commands commits file commands and routines as one validated catalog.
-		// Committing the files first would reject a name that moves between the two.
-		await (host.refreshCommands ? this.refreshSkills() : this.refreshSkillsAndCommands());
+		if (host.refreshCommands) {
+			// The host commits file commands and routines as one validated catalog below.
+			// Committing the files here first would reject a name that moves between the two.
+			// The explicit reset covers sessions whose fixed skill list makes refreshSkills a no-op.
+			resetCapabilities();
+			await this.refreshSkills();
+		} else {
+			await this.refreshSkillsAndCommands();
+		}
 		await host.reconnectMcpServers?.();
 		await host.refreshCommands?.();
 		return result ?? null;

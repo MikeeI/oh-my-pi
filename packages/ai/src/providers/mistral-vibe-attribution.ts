@@ -73,7 +73,7 @@ function vibeMessageId(messages: readonly Message[]): string {
 			for (const part of user.content) {
 				hash.update(part.type);
 				if (part.type === "text") hash.update(part.text);
-				else if ("data" in part) hash.update(part.data);
+				else if ("data" in part && part.data !== undefined) hash.update(part.data);
 			}
 	}
 	const digest = hash.digest("hex").slice(0, 32);

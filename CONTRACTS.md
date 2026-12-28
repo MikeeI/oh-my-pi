@@ -289,9 +289,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `src/task/persisted-revive.ts#createPersistedSubagentReviverFactory` discovers approval-grant agents under the live parent's profile.
 - Required action: pass that profile's agent directory to cold-revive discovery without changing persisted prompt bytes.
 - Owner: `src/modes/agents-hub-deps.ts#createAgentsHubDeps` uses its Settings profile for discovery and save refresh.
-- Owner: TUI `src/slash-commands/builtin-marketplace.ts#reloadTuiPluginState` and ACP/RPC reload refresh that profile.
-- Coverage: upstream v19.7.0 wraps ACP command re-advertisement in `#trackCommandDelivery` so turn updates precede the prompt response.
-- Required action: run the profile-scoped reload inside that delivery owner.
+- Owner: upstream `src/session/agent-session.ts#reloadSources` owns `/reload` for every host since v19.8.15; MOMP passes it the session profile's agent directory.
+- Required action: deliver ACP command updates from that reload through `#trackCommandDelivery`, so turn updates precede the prompt response.
 - Owner: `src/task/command-templates.ts` and `src/session/model-mentions.ts` render init and tagged-model templates.
 - Owner: `src/session/agent-session.ts` passes its configuration directory to the tagged-model template owner.
 - Owner: `src/task/index.ts#refreshAgentDiscovery` publishes profile-keyed snapshots to live Task descriptions.
@@ -374,6 +373,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `packages/agent/src/agent.ts#prepareModelCall` exposes non-dispatching configured preview preparation.
 - Owner: `packages/agent/src/types.ts#AgentLoopConfig` marks preview-only provider transforms.
 - Owner: `src/sdk.ts` restores preview reminders in a disposable injector with a read-only journal view.
+- Coverage: upstream v19.8.15 keeps sent image forms and evictions per conversation in `src/session/sent-images.ts#SentImages`.
+- Required action: run a preview on `SentImages.fork()`, so an unsent request never changes what the live conversation sends next.
 - Owner: upstream `src/session/agent-session.ts#AgentSession.prepareConversationRequest` shapes Main request options and context.
   It covers the prompt cache key, reasoning policy including `omitDemotedReasoning`, and the `persistent` effort projection.
 - Owner: `src/sdk.ts` routes offline capture through that owner, so first-message previews and wire hashes carry the dispatched controls.
@@ -646,6 +647,9 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Required action: keep `isRunningRoutine` in that shared predicate, which idle maintenance and RPC settlement both consume.
 - Coverage: upstream v19.8.8 `src/modes/rpc/rpc-loop.ts#RpcLoopController` waits for that predicate before a `/loop` iteration; its `RpcLoopSession` pick carries `isRunningRoutine`, so `/loop` never interleaves with an active routine.
 - Required action: refresh idle maintenance at routine acquisition and release without blocking routine-owned prompt admission.
+- Coverage: upstream v19.8.15 reloads skills and file commands in `src/session/agent-session.ts#reloadSources` before the host re-advertises commands.
+- Required action: when the host refreshes commands, reset discovery and refresh only skills there; the host then commits file commands and routines as one validated catalog.
+- Reason: committing the files first rejects a name that moves between a routine and a file command, and leaves half the reload applied.
 - Contract: RPC settlement re-checks after locally handled routine prompts release their admission and routine token.
 - Coverage: upstream v19.4.8 `src/modes/rpc/rpc-prompt-results.ts#RpcPromptResults` re-checks settlement after local completion and failure.
 - Required action: keep that upstream owner byte-identical; the routine predicate input is the only retained settle delta.

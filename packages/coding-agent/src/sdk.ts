@@ -5806,7 +5806,8 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		const transformProviderContext = createTransformProviderContext(
 			mainReminder,
 			sentImages,
-			() => new DateCwdReminderInjector({ ...createSessionDateCwdReminderJournal(sessionManager), record: () => {} }),
+			() =>
+				new DateCwdReminderInjector({ ...createSessionDateCwdReminderJournal(sessionManager), record: () => {} }),
 		);
 		const onPayload = async (payload: unknown, model?: Model, signal?: AbortSignal) => {
 			return await extensionRunner.emitBeforeProviderRequest(payload, model, signal);

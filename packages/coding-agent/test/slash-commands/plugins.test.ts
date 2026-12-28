@@ -22,7 +22,7 @@ import { tuiSlash } from "../helpers/codingagen-29";
 // (`--no-extensions` in an earlier in-process `runRootCommand` leaves it at explicit-only).
 const ROOTS: EffectiveExtensionRoots = { explicit: [], mode: "merge", configured: [], configuredLevel: "user" };
 
-const harness = (cwd: string, refreshSkillsAndCommands: () => Promise<void>, extra: object = {}) => {
+const harness = (cwd: string, refreshSkills: () => Promise<void>, extra: object = {}) => {
 	const sessionManager = { getCwd: () => cwd };
 	const settings = Settings.isolated({});
 	return tuiSlash({
@@ -30,7 +30,7 @@ const harness = (cwd: string, refreshSkillsAndCommands: () => Promise<void>, ext
 			effectiveExtensionRoots: ROOTS,
 			sessionManager,
 			settings,
-			refreshSkillsAndCommands,
+			refreshSkills,
 			reloadSources: AgentSession.prototype.reloadSources,
 		},
 		sessionManager,
