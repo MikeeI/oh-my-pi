@@ -28,6 +28,9 @@
 - Provider retries no longer treat a non-400 client error as Aliyun's flaky multimodal gateway error because its message matches that error's text ([#24977](https://github.com/can1357/oh-my-pi/pull/24977) by [@sjawhar](https://github.com/sjawhar))
 - The auth broker no longer retries background refreshes for logins without a refresh token or warns that an access-only MCP login has expired based on a guessed lifetime ([#24999](https://github.com/can1357/oh-my-pi/issues/24999)).
 - Mistral requests no longer emit orphaned or duplicate assistant bridge messages when empty user or developer messages follow tool results ([#25009](https://github.com/can1357/oh-my-pi/pull/25009) by [@eggpeat](https://github.com/eggpeat))
+### Changed
+
+- Mistral models configured for Vibe billing now use up the monthly API budget first, then switch to the Vibe budget, and return to the API once both are spent.
 
 ## [19.9.0] - 2026-12-29
 
@@ -54,9 +57,6 @@
 - HTTP errors now preserve the correct `type`, `param`, and `code` labels even when some fields are missing ([#24521](https://github.com/can1357/oh-my-pi/pull/24521) by [@eggpeat](https://github.com/eggpeat)).
 - Antigravity CLI follow-up side requests no longer incorrectly hit the 150,000-byte replay limit after an earlier side chat is deleted ([#24455](https://github.com/can1357/oh-my-pi/pull/24455) by [@eggpeat](https://github.com/eggpeat)).
 - When Bun’s `fetch` loses a connection before receiving a response, the error now reports the elapsed time and request body size instead of showing only `ECONNRESET` ([#19513](https://github.com/can1357/oh-my-pi/pull/19513) by [@will-bogusz](https://github.com/will-bogusz)).
-### Changed
-
-- Mistral models configured for Vibe billing now use up the monthly API budget first, then switch to the Vibe budget, and return to the API once both are spent.
 
 ## [19.8.15] - 2026-12-27
 

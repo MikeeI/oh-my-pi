@@ -577,4 +577,31 @@ describe("AgentSession yield-to-ask lifecycle", () => {
 
 		expect(classifySpy).not.toHaveBeenCalled();
 	});
+
+	it("runs every routine step without opening an extracted ask between them", async () => {
+		const classifySpy = vi.spyOn(yieldToAsk, "classifyYieldToAsk").mockResolvedValue({
+			shouldExtract: true,
+			scores: POSITIVE_SCORES,
+		});
+		const { session, mock } = await createYieldAskHarness([
+			{ content: ["Say the word and I will continue."], stopReason: "stop" },
+			{ content: ["Second step done."], stopReason: "stop" },
+		]);
+		const path = "/tmp/two-steps.yaml";
+		session.setRoutines([
+			{
+				name: "two-steps",
+				description: "Two steps",
+				path,
+				steps: [{ message: "First step" }, { message: "Second step" }],
+				level: "user",
+				_source: { provider: "test", providerName: "Test", path, level: "user" },
+			},
+		]);
+
+		await expect(session.runRoutineInvocation("/two-steps")).resolves.toBe(true);
+
+		expect(mock.calls).toHaveLength(2);
+		expect(classifySpy).not.toHaveBeenCalled();
+	});
 });

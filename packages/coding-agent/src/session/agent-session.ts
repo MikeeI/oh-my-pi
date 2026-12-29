@@ -3317,7 +3317,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				return result;
 			},
 			preciseModeEnabled: () => this.#preciseModeState?.enabled === true,
+			// The dialog has no timeout: opened after a routine step, it would hold every later step.
 			canPromptYieldAsk: () =>
+				!this.isRunningRoutine &&
 				this.backgroundLifecycle === "interactive" &&
 				this.#evalToolSession?.tuiTranscript === true &&
 				this.#agentKind === "main" &&

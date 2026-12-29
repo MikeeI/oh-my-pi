@@ -6815,6 +6815,8 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			};
 			/** Ask Stencil Cloud which media kinds it has, when that is unknown, old, or `force`d by a new login. */
 			const refreshMediaRoster = (force = false): void => {
+				// Offline provider-context capture must stay free of network calls.
+				if (options.captureProviderContext) return;
 				if (!cfgMediaEnabled.get(settings) || !toolRegistry.has("eval")) return;
 				if (peekStencilAuth(authStorage).status === "missing") return;
 				const cloud = { authStorage, sessionId: sessionManager.getSessionId() };

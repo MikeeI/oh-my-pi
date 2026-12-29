@@ -596,6 +596,8 @@ describe("system-prompt command", () => {
 					env: {
 						...process.env,
 						ANTHROPIC_API_KEY: "test-key",
+						// A Stencil login makes live sessions ask Cloud for its media kinds at startup.
+						STENCIL_API_KEY: "test-key",
 						ANTHROPIC_BASE_URL: "https://api.anthropic.com",
 						PI_PROXY: "http://127.0.0.1:9",
 						NO_COLOR: "1",

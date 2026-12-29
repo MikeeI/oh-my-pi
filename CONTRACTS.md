@@ -227,6 +227,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: upstream `src/tools/eval-doc-topics.ts#getEvalDocTopics` selects and renders profile-scoped agent-topic guidance.
 - Coverage: upstream v19.1.0 replaces `xd://` devices with bash tool commands and serves Eval doc topics to sessions without Eval from `src/internal-urls/help-protocol.ts`.
 - Required action: pass the session's `agentDir` from both the Eval tool and the `help://eval/<topic>` fallback.
+- Coverage: upstream v19.8.16 resolves `help://` topics tool-first and serves the Eval fallback after the Read fallback in `src/internal-urls/help-protocol.ts`.
 - Coverage: upstream v19.1.1 renders Read with `HAS_LINE_NUMBERS` and Eval with `timeoutDefault`/`timeoutRaisable`; the profile override source receives the same inputs.
 - Coverage: upstream v18.22.1 adds `firstCallPreludes` to the Eval description inputs.
 - Required action: render the selected Eval source with `firstCallPreludes`.
@@ -390,12 +391,14 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Implementation constraint: inspection keeps `hasUI` false because it also drives LSP warmup, MCP deferral, and model fallback.
 - Owner: `src/sdk.ts#createAgentSessionScoped` suppresses provider connection prewarming for offline capture.
 - Implementation constraint: offline capture also skips Codex WebSocket prewarming and OAuth usage prefetch.
+- Coverage: upstream v19.9.0 asks Stencil Cloud for its media kinds at session start when a Stencil login exists.
+- Implementation constraint: offline capture skips that roster refresh in `src/sdk.ts`; the `media` listing then uses the cached kinds.
 - Contract: a Child declaring `structured: true` retains its structured inspection even when `task.structured` is disabled.
 - Reason: current upstream has no provider-prompt inspection command or equivalent offline measurement workflow.
 - Required action: retain one MOMP inspection command using runtime prompt-composition owners.
 - Required action: pass `excludeAgentsMd: true` through direct Child inspection instead of retaining a separate filter.
 - Proof: `test/system-prompt-inspect.test.ts`.
-- Proof: the official-Anthropic first-message case rejects outbound prewarm attempts in the isolated source CLI.
+- Proof: the official-Anthropic first-message case rejects outbound prewarm and media-roster attempts in the isolated source CLI.
 - Proof: `test/system-prompt-templates.test.ts`.
 - Proof: captured options serialize through the real Codex body owner in `test/sdk-tool-activation.test.ts`.
 - Proof: preview reminder isolation and subsequent real dispatch in `test/sdk-tool-activation.test.ts`.
@@ -646,6 +649,9 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v18.22.0 folds idle quiet checks into `src/session/session-settle.ts#isSessionSettled` beside `isRunActive`.
 - Required action: keep `isRunningRoutine` in that shared predicate, which idle maintenance and RPC settlement both consume.
 - Coverage: upstream v19.8.8 `src/modes/rpc/rpc-loop.ts#RpcLoopController` waits for that predicate before a `/loop` iteration; its `RpcLoopSession` pick carries `isRunningRoutine`, so `/loop` never interleaves with an active routine.
+- Coverage: upstream v19.9.0 `src/session/turn-recovery.ts#handleYieldToAskStop` can turn a prose question at a turn end into an `ask` form without a timeout.
+- Required action: keep `isRunningRoutine` in the session's `canPromptYieldAsk` gate, so no form holds a routine between steps.
+- Required action: reject a steer during a routine before cancelling a pending yield-to-ask form.
 - Required action: refresh idle maintenance at routine acquisition and release without blocking routine-owned prompt admission.
 - Coverage: upstream v19.8.15 reloads skills and file commands in `src/session/agent-session.ts#reloadSources` before the host re-advertises commands.
 - Required action: when the host refreshes commands, reset discovery and refresh only skills there; the host then commits file commands and routines as one validated catalog.
@@ -677,6 +683,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Required action: include routine sources through the wire registry and regenerate its TypeScript, Python, Rust, and Go clients.
 - Proof: `test/routines.test.ts`.
 - Proof: `test/agent-session-routine-lock.test.ts`.
+- Proof: the two-step routine case in `test/yield-to-ask.test.ts`.
 - Proof: the mid-turn cost-cap routine case in `test/cost-gate.test.ts`.
 - Proof: `test/input-controller-routine.test.ts`.
 - Proof: `test/interactive-mode-routine-autocomplete.test.ts`.
