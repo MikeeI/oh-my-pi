@@ -122,11 +122,6 @@ export interface VisitEntriesFromFileStreamOptions {
 	maxRecords?: number;
 	/** Read at most this many bytes from the file's current prefix. */
 	maxBytes?: number;
-	/**
-	 * Start at this absolute byte offset, which must begin a line. A nonzero
-	 * start never peels the title slot, which only occupies the first line.
-	 */
-	startByte?: number;
 	/** Yield to the macrotask queue after this many bytes have been consumed. */
 	yieldEveryBytes?: number;
 	/** Yield to the macrotask queue after this many entries have been visited. */
@@ -256,9 +251,8 @@ export async function visitEntriesFromFileStream(
 	options: VisitEntriesFromFileStreamOptions = {},
 ): Promise<SessionTitleUpdate | undefined> {
 	let titleSlot: SessionTitleUpdate | undefined;
-	const startByte = Math.max(0, options.startByte ?? 0);
-	let sawFirstLine = startByte > 0;
-	let sawFirstEntry = startByte > 0;
+	let sawFirstLine = false;
+	let sawFirstEntry = false;
 	let bytesSinceYield = 0;
 	let parseWorkSinceYield = 0;
 	let entriesSinceYield = 0;
@@ -411,19 +405,16 @@ export async function visitEntriesFromFileStream(
 		// whose chunk size depends on the platform. sink.append copies each chunk,
 		// so the next read may overwrite it. Reading stops at the size the file had
 		// when opened: records appended while the visitor runs are left for the next
-		// load, as are bytes past the byte budget. Reads start at `startByte`, so an
-		// append-only visit parses only the bytes after it; `maxBytes` counts from there.
+		// load, as are bytes past the byte budget.
 		handle = await fs.open(filePath, "r");
-		let unread = Math.min(maxBytes, Math.max(0, (await handle.stat()).size - startByte));
+		let unread = Math.min(maxBytes, (await handle.stat()).size);
 		const readBuffer = Buffer.allocUnsafe(Math.min(STREAM_READ_BYTES, unread));
 		let readSize = STREAM_FIRST_READ_BYTES;
-		let position = startByte;
 		while (unread > 0 && !stopped) {
-			const { bytesRead } = await handle.read(readBuffer, 0, Math.min(readSize, unread), position);
+			const { bytesRead } = await handle.read(readBuffer, 0, Math.min(readSize, unread), null);
 			if (bytesRead === 0) break;
 			readSize = Math.min(readSize * 2, STREAM_READ_BYTES);
 			const chunk = readBuffer.subarray(0, bytesRead);
-			position += bytesRead;
 			unread -= bytesRead;
 			bytesSinceYield += bytesRead;
 			options.onBytesConsumed?.(bytesRead);

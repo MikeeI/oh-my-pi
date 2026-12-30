@@ -160,6 +160,10 @@
 - Routines run through all steps without `features.yieldToAsk` opening a form between them.
 - `system-prompt inspect --first-message` stays offline with a Stencil login.
 
+### Removed
+
+- Removed the `conversation_search` tool. Search past sessions from eval with `archive.search` for topics, `archive.grep` for exact text, and `archive.prompts` for typed prompts and slash commands.
+
 ## [19.9.0] - 2026-12-29
 
 ### Breaking Changes

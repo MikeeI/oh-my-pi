@@ -763,110 +763,22 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v19.8.10 lists branch prompts through `src/session/transcript/transcript-entry.ts#userTurnDraft`, so Edit, Rewind, and Fork show the typed file-command invocation.
 - Proof: command chip cases in `test/ui/transcript/messages/command-chip.test.ts` and installed TUI rendering with resume.
 
-### `MOMP-CONVERSATION-SEARCH` — Persisted conversation lookup
-
-- Disposition: `MOMP-EIGEN`.
-- Reason: current upstream has no persisted-conversation lexical search tool or equivalent benchmark.
-- Coverage: upstream v19.1.0 `archive.search` is an Eval-only, word-prefix, full-history session lookup without windowing, coverage diagnostics, or a Main tool, so it does not satisfy this contract.
-
-#### Lookup behavior
-
-- Contract: `conversation_search` searches persisted Main conversations without model calls.
-- Contract: omitted scope and window search the current project over the last 10 days.
-- Contract: the active session, tool traffic, thinking, developer messages, and hidden synthetic inputs are excluded.
-- Contract: exact visible entries copied into the active continuation are excluded from other journals before matching, counting, and top-k selection.
-- Contract: copies with different visible content and messages added on divergent branches remain searchable.
-- Contract: only visible human user and Assistant text participates in matching and excerpts.
-- Contract: confirmed file commands are searched by visible invocation, never by their hidden expanded instructions.
-- Contract: visible user-attributed skill and collaboration prompts match their operator text.
-- Contract: file symlinks count once in either scope and cannot reintroduce the active session.
-- Contract: search fails if an enumerated active journal cannot be checked for continuation copies.
-- Contract: all-term and phrase modes are deterministic and case-insensitive.
-- Contract: phrase matching preserves internal whitespace after trimming outer query whitespace.
-- Contract: an empty query fails validation naming an empty string, never its numeric length; searches never list conversations without a term.
-- Contract: excerpts use source-text offsets even when Unicode lowercasing changes string length.
-- Contract: local selection and global ranking share one ordering with stable identity tie-breakers.
-- Contract: smaller limits return prefixes of larger results for an unchanged corpus and fixed search time.
-- Contract: bounded text and JSON output returns newest matches with explicit partial-coverage diagnostics.
-- Contract: truncated text output names an actionable next step; at the `limit` maximum it names narrowing filters instead.
-- Contract: enumeration and stat failures contribute to partial-coverage diagnostics.
-- Contract: read and header failures of session files modified within the window also contribute.
-- Contract: discovery content-scans only session files modified within the window; older files are only stat'ed.
-- Contract: an empty discovered corpus never conceals a discovery failure as a complete search.
-- Contract: Children never receive the tool.
-- Contract: repeated searches in one process reuse per-journal visible-message projections and parse only appended complete lines.
-- Contract: a projection is reused only while inode, minimum size, header identity, and the digest before its end still match.
-- Contract: a trailing partial line is searched and counted as before but never enters a cached projection.
-- Contract: cached projections apply the lookback window at query time, so every `days` value shares them.
-- Contract: retained projections stay bounded by a character budget with least-recently-used eviction.
-- Owner: `src/session/conversation-corpus.ts#ConversationTranscriptCache` owns projection reuse and invalidation.
-- Owner: `src/tools/conversation-search.ts` owns the process-wide cache instance.
-- Reason: journals change only by append, append rollback, in-place title-slot rewrite, or atomic rename, so a matching prefix stays valid.
-- Owner: `src/session/conversation-corpus.ts` owns visible transcript projection and journal discovery.
-- Owner: upstream `src/session/session-listing.ts` owns session enumeration, scanning, and discovery-error reporting.
-- Owner: `src/session/session-listing.ts#listSessionsModifiedSince` selects windowed files before content scans.
-- Required action: verify the current bounded header before coverage-aware scan-cache reuse, even when size and mtime match.
-- Reason: scanning every stored session thrashed the shared 4096-entry scan cache and cost ~0.7 s per `all` search.
-- Required action: reuse upstream `newestSessionFiles` with its optional failure reporter, not a parallel enumerator.
-- Owner: `src/session/conversation-search.ts` owns lexical matching, windowing, ranking, and coverage accounting.
-- Owner: `src/tools/conversation-search.ts` owns the tool boundary and Main-only exposure.
-- Owner: `src/tools/conversation-search-format.ts` owns output variants.
-- Required action: retain one Main-only MOMP tool and its complete search closure.
-- Coverage: upstream v19.3.0 moves built-in tool registration into `src/tools/registry.ts`; `BUILTIN_TOOLS` and `resolveBuiltinToolPlan` carry the entry there.
-- Coverage: upstream v18.20.0 groups `--help` tools through `src/tools/builtin-names.ts#BUILTIN_TOOL_HELP`, keyed by every built-in.
-- Required action: keep its default-on `conversation_search` entry so help groups match the top-level tool plan.
-- Proof: upstream `test/tools/builtin-defaults.test.ts` matches that help group to the default top-level tool plan.
-- Coverage: upstream v16.2.11 requires a `docs/tools/<name>.md` root doc for every built-in tool name.
-- Owner: `docs/tools/conversation-search.md` documents the tool for `omp://`.
-- Proof: upstream `test/internal-urls/docs-tool-coverage.test.ts` finds that doc.
-- Required action: preserve discovery failures through search coverage accounting.
-- Coverage: upstream v18.12.0 follows transcript symlinks, skips symlinked buckets, and deduplicates physical files.
-- Owner: upstream `src/session/session-listing.ts#scanBucketFiles` owns cross-bucket enumeration.
-- Required action: preserve that owner and deduplication with partial enumeration and discovery-failure accounting.
-- Coverage: upstream v18.14.2 isolates expected unavailable-bucket failures for ordinary session lookup.
-- Required action: preserve its rollback and unexpected-error propagation without a coverage reporter.
-- Required action: coverage-aware search retains yielded files and reports every failed enumerated bucket.
-- Coverage: upstream v19.1.0 scans buckets concurrently in `scanBucketFiles` and stats through `statNewestFirst`.
-- Required action: collect each concurrent bucket incrementally so a reported failure keeps its yielded files, and report `statNewestFirst` failures.
-- Proof: `test/conversation-search.test.ts`, including restored-mtime header changes and atomic replacements.
-- Proof: upstream `test/session-bucket-isolation.test.ts` retains ordinary lookup isolation.
-- Proof: active-continuation copy exclusion, divergent siblings, and limit-prefix stability in `test/conversation-search.test.ts`.
-- Proof: confirmed file-command invocation search and hidden-expansion exclusion in `test/conversation-search.test.ts`.
-
-#### Benchmark behavior
-
-- Contract: the benchmark uses a fixed guaranteed-miss query and records effective warmup and measured-run counts.
-- Contract: `--scope` selects project or all-project corpora; project remains the default.
-- Contract: `--transcript-cache cold` gives every run a fresh cache; `warm` reuses projections filled by at least one warmup run.
-- Contract: cold remains the default so measurements stay comparable with earlier parse-path baselines.
-- Contract: its corpus fingerprint identifies selected session-file paths, sizes, and modification times.
-- Contract: incomplete discovery or scan coverage invalidates a benchmark run.
-- Contract: disappearing selected files, changed file metadata or visible-message counts, and unexpected matches invalidate a run.
-- Usage: `bun --cwd packages/coding-agent run bench:conversation-search -- --cwd <workspace>`.
-- Usage: `bun --cwd packages/coding-agent run bench:conversation-search -- --cwd <workspace> --scope all --transcript-cache warm`.
-- Owner: `scripts/bench-conversation-search.ts` owns the reproducible local evaluator and output.
-- Required action: preserve discovery failures through benchmark validation.
-- Proof: `test/conversation-search-benchmark.test.ts`.
-
 ### `MOMP-SESSION-STREAM-PARSE` — Decoded-text journal streaming
 
 - Disposition: `UPSTREAM-INTEGRIERT`.
 - Contract: streamed journal visits decode each newline-terminated batch once and parse it as text.
 - Contract: entries, malformed-record counts, title-slot peeling, record and byte limits, and invalid-UTF-8 replacement stay unchanged.
 - Contract: an unfinished value resumes at its exact byte offset, including after invalid UTF-8.
-- Contract: `startByte` resumes a visit at a line boundary without peeling a title slot.
-- Contract: `maxBytes` limits the byte count after `startByte`, not an absolute end offset.
 - Coverage: upstream v19.4.6 reads through one reused `fs.FileHandle` buffer, 64 KiB first and doubling to 1 MiB, capped at the size at open.
-- Required action: start that handle's reads at `startByte`, cap them at `maxBytes` and the size after `startByte`, and pass byte lengths from the conversation projection owner.
+- Required action: keep that handle's reads and `maxBytes` cap identical to upstream.
 - Coverage: upstream v19.5.0 bounds every parse with a `JSONL_PARSE_WINDOW` newline cut (`jsonlWindowEnd`) and yields on parse work.
 - Required action: apply that window, its whitespace-only advance, and its recovery reset over decoded text, and map consumed UTF-16 positions back to exact byte offsets.
 - Owner: upstream `src/session/session-loader.ts#visitEntriesFromFileStream` owns streamed journal parsing.
 - Coverage: upstream v18.20.1 moves header-id parsing into `src/session/session-header-id.ts`; retain only the byte-offset helpers here.
 - Reason: Bun 1.4.3 `Bun.JSONL.parseChunk` parses typed arrays about 2.4x slower than strings on session JSONL.
-- Reason: `MOMP-CONVERSATION-SEARCH` needs `startByte` to parse only appended journal bytes.
-- Required action: retain this delta until upstream or Bun removes the typed-array cost and offers an offset start.
-- Proof: `test/session-loader-stream.test.ts`, including the invalid-UTF-8 unfinished-value case and the `startByte` window case.
-- Proof: `bench:conversation-search -- --scope all` before and after the delta.
+- Required action: retain this delta until upstream or Bun removes the typed-array cost.
+- Verification gap: no repeatable benchmark covers the throughput gain, which was measured on Bun 1.4.3 only.
+- Proof: `test/session-loader-stream.test.ts`, including the invalid-UTF-8 unfinished-value case.
 
 ### `MOMP-CACHE-MISS-COLOR` — Prominent cache-miss foreground
 
@@ -1256,3 +1168,5 @@ Resume a paused investigation only after an explicit user request.
   - Consumer: the recorded rename-title optimization workflow resumes its frozen baseline and expanded-case evaluator.
   - Owner: each flow's `_state.json` and harness retain cases, selection, source/config fingerprints, and results together.
   - Proof: the expanded collector consumes the original cases; fingerprint checks must pass before a resumed run.
+  - Implementation constraint: both `harness/collect.ts` files import the removed `session/conversation-corpus`, so collecting new cases requires a checkout of `1f96ae1acb`.
+    Leave them byte-identical: any harness edit makes the recorded grader approval stale, and the evaluators read only the frozen `cases.json`.
