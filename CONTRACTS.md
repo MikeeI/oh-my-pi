@@ -468,40 +468,6 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: disabled-effort dispatch in upstream `test/task/task-batch.test.ts`.
 - Proof: server-side request-budget cases in `test/task/task-guards.test.ts`.
 
-### `MOMP-EVAL-OUTPUT` — Large owner-result preservation
-
-- Disposition: `UPSTREAM-INTEGRIERT`.
-- Contract: Eval keeps large raw tool results separate or passes handles instead of re-emitting them.
-- Coverage: upstream v18.12.1 owns print-based text, structured views, and image or figure attachments.
-- Owner: the project-settings `eval.md` override owns model-visible result-handling guidance; the bundled Eval prompt stays byte-identical to upstream.
-- Required action: retain the profile override and model-visible result-handling guidance in Settings.
-- Required action: do not add a separate Eval runtime restriction for this guidance.
-- Proof: profile override and fallback cases in `test/tools/tool-prompt-overrides.test.ts`.
-
-### `MOMP-EVAL-ROUTING` — Context-safe Eval orchestration
-
-- Disposition: `UPSTREAM-INTEGRIERT`.
-- Contract: native Read owns inspection unless Eval must compute over file contents.
-- Contract: independent directly exposed native tool operations run outside Eval.
-- Contract: injected helpers and `tool.*` never run in user-created workers or subprocesses.
-- Contract: Eval treats tool results as unknown until their owner or inspected shape establishes a type.
-- Contract: Eval uses only state established by successful cells in the current live kernel.
-- Coverage: upstream gives fresh Task and Eval `agent()` Children independent kernels without parent top-level state.
-- Coverage: concurrent Eval cells in one live session can overwrite top-level names.
-- Contract: use unique names or recompute state in-cell when concurrent Eval cells share a live session.
-- Owner: the project-settings `eval.md` override owns model-visible Eval routing and failure guidance.
-- Owner: upstream `src/session/agent-session.ts` owns per-Child kernel identity; Eval backends key retained state by session.
-- Coverage: upstream v18.12.2 pauses Eval cell deadlines during delegated tool waits without dropping cancellation.
-- Owner: upstream `src/eval/js/tool-bridge.ts#callSessionTool` owns delegated wait routing.
-- Required action: retain routing guidance aligned with the current upstream Eval runtime split in Settings.
-- Required action: reuse upstream kernel isolation without a parallel fork implementation.
-- Required action: align the selected Eval override with upstream helpers without a removed `display()` compatibility alias.
-- Proof: profile override and fallback cases in `test/tools/tool-prompt-overrides.test.ts`.
-- Proof: runtime semantics in Eval workflow, bridge-policy, Python-prelude, and JavaScript-executor tests.
-- Proof: render the active Eval tool description and inspect its concurrent-name guidance.
-- Proof: isolation-policy cases in `test/eval/agent-bridge-policy.test.ts`.
-- Proof: delegated-wait deadlines and cancellation in `test/eval/session-tool-timeout.test.ts`.
-
 ### `MOMP-READ-SKILL-COMPACT` — Compact instruction, help and published result reads
 
 - Disposition: `UPSTREAM-INTEGRIERT`.
@@ -519,20 +485,6 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v19.2.1 adds `SchemeSpec.compactTranscript` (set by `help://`); MOMP only sets it for `skill://`.
 - Required action: retain compact skill grouping and the display-only expanded-skill preview exception.
 - Proof: `test/read-tool-group.test.ts`.
-
-### `MOMP-READ-SCHEDULING` — Provider-roundtrip-efficient reads
-
-- Disposition: `UPSTREAM-INTEGRIERT`.
-- Contract: the bundled Read prompt stays byte-identical to upstream.
-- Contract: the active profile guides parallel independent reads through `MOMP-TOOL-PROMPT-OVERRIDES`.
-- Owner: the project-settings `read.md` override owns model-visible parallel scheduling guidance.
-- Owner: upstream `packages/agent/src/agent-loop.ts#executeToolCalls` owns sibling-tool concurrency.
-- Coverage: upstream concurrently executes compatible sibling tool calls already issued by the model.
-- Coverage: upstream v19.4.2 runs every independent sibling call in parallel and holds only calls that depend on earlier work.
-- Required action: retain profile scheduling guidance and reuse upstream concurrency without a parallel Read scheduler.
-- Proof: bundled prompt equality against current `upstream/main`.
-- Proof: profile override and fallback cases in `test/tools/tool-prompt-overrides.test.ts`.
-- Proof: sibling concurrency in `packages/agent/test/agent-loop.test.ts`.
 
 ### `MOMP-READ-ARTIFACT-RECOVERY` — Exact output-artifact recovery
 
@@ -575,20 +527,6 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Source: https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers
 - Source: Chrome Stable 158.0.8127.88, verified 2026-11-29: https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json
 - Source: curl 8.23.0, verified 2026-11-29: https://curl.se/download.html
-
-### `MOMP-WEB-SEARCH-PARALLEL` — Provider-roundtrip-efficient searches
-
-- Disposition: `UPSTREAM-INTEGRIERT`.
-- Contract: before searching, the model collects all independent queries required for the current step.
-- Contract: independent queries prefer parallel sibling `web_search` calls in one assistant turn.
-- Contract: sequential searches are reserved for queries determined by prior results.
-- Owner: the project-settings Main template's `# Web Search Strategy` section owns model-visible search scheduling guidance.
-- Owner: upstream `packages/agent/src/agent-loop.ts#executeToolCalls` owns shared sibling-tool concurrency.
-- Coverage: upstream concurrently executes compatible sibling tool calls already issued by the model.
-- Coverage: the profile uses the bundled `web-search.md` unchanged, including its Hacker News guidance, since settings `273b8e32`.
-- Required action: retain the scheduling guidance in the Main template under the upstream `"web_search" in tools` gate.
-- Required action: do not add a Web Search-specific scheduler for this guidance.
-- Proof: `system-prompt inspect` renders `Launch all independent portfolio queries in parallel in one assistant turn`.
 
 ### `MOMP-TREE-COMPACT` — Token-efficient directory context
 
