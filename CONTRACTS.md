@@ -525,8 +525,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: `test/web-scraper-user-agent.test.ts`.
 - Proof: upstream `test/tools/fetch-user-agent-retry.test.ts`, keyed to identity position, with its 429 case pinning same-identity retry.
 - Source: https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers
-- Source: Chrome Stable 158.0.8127.88, verified 2026-11-29: https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json
-- Source: curl 8.23.0, verified 2026-11-29: https://curl.se/download.html
+- Source: Chrome Stable 159.0.8154.112, verified 2027-01-01: https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json
+- Source: curl 8.24.0, verified 2027-01-01: https://api.github.com/repos/curl/curl/releases/latest
 
 ### `MOMP-TREE-COMPACT` — Token-efficient directory context
 
@@ -759,10 +759,12 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: its CLI schedules validation after starting that refresh and retains warnings for embedders without one.
 - Coverage: upstream v18.20.0 seeds cached discovery states for authenticated special providers and keeps them final without a refresh.
 - Required action: prove deferral in the production order, refresh before validation; upstream alone still flashes the partial-cache case.
-- Reason: built-in catalogs without discovery state and known role-incompatible models still require the MOMP delta.
+- Reason: a cached built-in provider outside the shared models.dev catalog, such as DeepInfra, gets no discovery state.
+- Reason: upstream treats that missing state as settled and warns before the initial refresh can supply the model.
+- Reason: upstream also defers the warning for a known role-incompatible model.
 - Required action: retain only no-state readiness and unresolved-only deferral alongside upstream refresh lifecycle policy.
-- Finding: ISSUE-039 (archived, Not-Worth-Pursuing) covers the wrong-kind deferral; on `upstream/main@e4fe878297` only that assertion fails, and the failed-refresh case passes, so this delta stays fork-only.
-- Proof: partial-cache and failed-refresh cases in `test/agent-session-retry-fallback.test.ts`.
+- Finding: ISSUE-039 (archived, Not-Worth-Pursuing) covers only the deferred role-incompatible warning.
+- Proof: partial-cache, failed-refresh, and missing-discovery-state cases in `test/agent-session-retry-fallback.test.ts`.
 
 ### `MOMP-MODEL-STARTUP` — Strict configured-default resolution
 

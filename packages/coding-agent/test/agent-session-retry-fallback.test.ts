@@ -3750,6 +3750,31 @@ describe("AgentSession retry fallback", () => {
 		}),
 	);
 
+	it("defers fallback warnings for a cached built-in provider that has no discovery state", () =>
+		withScratchAuth(async (dir, auth) => {
+			const provider = "deepinfra";
+			auth.keys.setRuntime(provider, "deepinfra-startup-token");
+			const cacheDbPath = dir.join("models.db");
+			const cached = catalogModel({
+				api: "openai-completions",
+				provider,
+				baseUrl: "https://api.deepinfra.com/v1/openai",
+				id: "cached-startup-model",
+				contextWindow: 400_000,
+			});
+			writeModelCache(resolveModelCacheProviderId(provider), Date.now(), [cached], true, "", cacheDbPath);
+			const registry = new ModelRegistry(auth, dir.join("models.yml"), { cacheDbPath });
+			expect(registry.find(provider, cached.id)).toBeDefined();
+			expect(registry.getProviderDiscoveryState(provider)).toBeUndefined();
+
+			const missing = `${provider}/late-startup-model`;
+			const session = cliChainSession(h, registry, [missing]);
+			const warningsChanged = nextSessionEvent(session, "config_warnings_changed");
+			expect(session.configWarnings).not.toContain(chainWarning(missing));
+			await warningsChanged;
+			expect(session.configWarnings.filter(message => message === chainWarning(missing))).toHaveLength(1);
+		}));
+
 	it("defers unknown-model warnings for an authenticated special provider on a cold cache and resolves or warns once after online discovery settles", () =>
 		withScratchAuth(async (dir, auth) => {
 			auth.keys.setRuntime("openai-codex", "codex-startup-token");
