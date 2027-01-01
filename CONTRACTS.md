@@ -950,6 +950,7 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: `src/ui/welcome/tips.ts#welcomeTip` brands copyable startup-tip invocations with `APP_DISPLAY_NAME`.
 - Owner: `src/commands/auth.ts` brands auth transfer, key-rotation recovery, and usage hints.
 - Owner: `src/modes/acp/acp-agent.ts` and `src/slash-commands/helpers/reset-usage.ts` brand the foreign-machine start hint and the changed-reset-offer hint that upstream v19.8.10 added.
+- Owner: `src/cli/auth-broker-cli.ts` brands its usage errors and the login-migration recovery hints that upstream v19.9.1 added.
 - Owner: `src/modes/interactive/update-notice.tsx#UpdateNotice` renders the identity owner's update source label and action.
 - Owner: `src/extensibility/plugins/legacy-pi-compat.ts` owns installed-package self-import compatibility.
 - Coverage: upstream `loadLegacyPiModule` loads custom tools.

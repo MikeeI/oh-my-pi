@@ -701,7 +701,7 @@ async function requestAdoption(
 }
 
 function heldByBroker(provider: string): string {
-	return `the broker already has a login for this account; the local one is still active (\`omp auth-broker logout ${provider}\` removes the local ${provider} logins)`;
+	return `the broker already has a login for this account; the local one is still active (\`${APP_NAME} auth-broker logout ${provider}\` removes the local ${provider} logins)`;
 }
 
 function blockedByBrokerKey(provider: string): string {
@@ -709,7 +709,7 @@ function blockedByBrokerKey(provider: string): string {
 }
 
 function rejectedLogin(provider: string): string {
-	return `its refresh token no longer works; run /login ${provider} in omp to sign in again`;
+	return `its refresh token no longer works; run /login ${provider} in ${APP_NAME} to sign in again`;
 }
 
 /**
