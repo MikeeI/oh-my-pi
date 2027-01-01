@@ -9,6 +9,9 @@
 - Devin now retries temporary `unavailable` stream errors when no output has been committed ([#25177](https://github.com/can1357/oh-my-pi/pull/25177) by [@eggpeat](https://github.com/eggpeat)).
 - OpenAI Responses and Codex sessions no longer keep a second copy of the conversation in memory to send only what is new on the next turn ([#25208](https://github.com/can1357/oh-my-pi/pull/25208))
 - Codex websockets opened for side conversations now close after five idle minutes instead of staying open until the session ends
+### Changed
+
+- Mistral models configured for Vibe billing now use up the monthly API budget first, then switch to the Vibe budget, and return to the API once both are spent.
 
 ## [19.9.1] - 2026-12-30
 
@@ -28,9 +31,6 @@
 - Provider retries no longer treat a non-400 client error as Aliyun's flaky multimodal gateway error because its message matches that error's text ([#24977](https://github.com/can1357/oh-my-pi/pull/24977) by [@sjawhar](https://github.com/sjawhar))
 - The auth broker no longer retries background refreshes for logins without a refresh token or warns that an access-only MCP login has expired based on a guessed lifetime ([#24999](https://github.com/can1357/oh-my-pi/issues/24999)).
 - Mistral requests no longer emit orphaned or duplicate assistant bridge messages when empty user or developer messages follow tool results ([#25009](https://github.com/can1357/oh-my-pi/pull/25009) by [@eggpeat](https://github.com/eggpeat))
-### Changed
-
-- Mistral models configured for Vibe billing now use up the monthly API budget first, then switch to the Vibe budget, and return to the API once both are spent.
 
 ## [19.9.0] - 2026-12-29
 
