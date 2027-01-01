@@ -553,9 +553,10 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Owner: upstream `packages/ai/src/utils.ts#systemPromptCacheAnchor` detects the volatile suffix; the project breakpoint targets the block after that anchor.
 - Owner: upstream `packages/ai/src/providers/anthropic.ts#applyHeadCaching` and `#applyPromptCaching` own head and message placement.
 - Reason: upstream anchors only before `<project-context>`, so every new session re-writes the complete project block.
-- Coverage: upstream issue #16883 tracks this root cause; its triage proposes the same idle-slot anchor.
+- Coverage: upstream closed #16883 as not planned on 2026-11-27, because its system anchor precedes volatile context on purpose and a footer anchor would take a breakpoint from the messages.
+- Implementation constraint: spend only a breakpoint that message anchoring left idle, so the trade-off upstream rejected never applies here.
 - Evidence: Anthropic Main first requests over 7 days wrote a median of 26682 cache tokens while reading 34652.
-- Required action: retain the minimal template split and idle-slot anchor until upstream caches project context per directory.
+- Required action: retain the minimal template split and idle-slot anchor as a permanent fork delta; remove it only if upstream caches project context per directory after all.
 - Proof: the idle-slot project-anchor case in `packages/ai/test/anthropic-head-caching.test.ts`.
 - Proof: block-order cases in `test/system-prompt-templates.test.ts` and `test/system-prompt-inspect.test.ts`.
 
