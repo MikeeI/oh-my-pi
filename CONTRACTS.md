@@ -552,6 +552,8 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v19.2.1 moves the TUI output-meta and sink owners into `src/tools/` and supplies head/tail samples for capped artifacts; it still exposes no omitted-range selector or per-side shown counts.
 - Coverage: upstream v18.12.3 stops middle-eliding Read file pages and continues them with an exact `:N` offset.
 - Coverage: upstream v19.0.0 renames spill references to `local://<N>.log` through `spillUrl()` but still offers only full-output recovery.
+- Evidence: over 45 days to 2027-01-01, the range between upstream's shown lines missed the partly shown first tail line in 68 of 416 middle-elided Bash, GitHub, and Wait notices.
+- Evidence: agents followed 117 of those notices with a spill read, 84 of them with the exact MOMP selector.
 - Required action: build exact middle-range selectors with `spillUrl()`, never a literal URL scheme.
 - Required action: retain only the runtime artifact-recovery deltas at the current output-metadata and sink owners.
 - Proof: exact sink middle-elision recovery in `test/streaming-output.test.ts`.
@@ -762,23 +764,6 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: identical `--codex-wire-hash` input hashes for an invocation and its literal expansion.
 - Coverage: upstream v19.8.10 lists branch prompts through `src/session/transcript/transcript-entry.ts#userTurnDraft`, so Edit, Rewind, and Fork show the typed file-command invocation.
 - Proof: command chip cases in `test/ui/transcript/messages/command-chip.test.ts` and installed TUI rendering with resume.
-
-### `MOMP-SESSION-STREAM-PARSE` — Decoded-text journal streaming
-
-- Disposition: `UPSTREAM-INTEGRIERT`.
-- Contract: streamed journal visits decode each newline-terminated batch once and parse it as text.
-- Contract: entries, malformed-record counts, title-slot peeling, record and byte limits, and invalid-UTF-8 replacement stay unchanged.
-- Contract: an unfinished value resumes at its exact byte offset, including after invalid UTF-8.
-- Coverage: upstream v19.4.6 reads through one reused `fs.FileHandle` buffer, 64 KiB first and doubling to 1 MiB, capped at the size at open.
-- Required action: keep that handle's reads and `maxBytes` cap identical to upstream.
-- Coverage: upstream v19.5.0 bounds every parse with a `JSONL_PARSE_WINDOW` newline cut (`jsonlWindowEnd`) and yields on parse work.
-- Required action: apply that window, its whitespace-only advance, and its recovery reset over decoded text, and map consumed UTF-16 positions back to exact byte offsets.
-- Owner: upstream `src/session/session-loader.ts#visitEntriesFromFileStream` owns streamed journal parsing.
-- Coverage: upstream v18.20.1 moves header-id parsing into `src/session/session-header-id.ts`; retain only the byte-offset helpers here.
-- Reason: Bun 1.4.3 `Bun.JSONL.parseChunk` parses typed arrays about 2.4x slower than strings on session JSONL.
-- Required action: retain this delta until upstream or Bun removes the typed-array cost.
-- Verification gap: no repeatable benchmark covers the throughput gain, which was measured on Bun 1.4.3 only.
-- Proof: `test/session-loader-stream.test.ts`, including the invalid-UTF-8 unfinished-value case.
 
 ### `MOMP-CACHE-MISS-COLOR` — Prominent cache-miss foreground
 

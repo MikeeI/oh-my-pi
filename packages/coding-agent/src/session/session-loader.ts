@@ -216,34 +216,6 @@ export async function readSessionHeaderId(filePath: string): Promise<string | un
 	}
 }
 
-function isJsonWhitespace(code: number): boolean {
-	return code === 0x09 || code === 0x0a || code === 0x0d || code === 0x20;
-}
-
-/**
- * Bytes of a newline-terminated `batch` consumed once `text` (its decoding) is
- * parsed up to `offset`. Leading whitespace of the unparsed remainder is
- * consumed too. The remainder's start maps to bytes through its line start:
- * 0x0a never belongs to a multibyte or invalid UTF-8 sequence, so line
- * boundaries align exactly even where U+FFFD replaced invalid bytes. Only a
- * value sharing its line with earlier content needs the segment re-encoded,
- * which is exact for valid UTF-8.
- */
-function consumedBatchBytes(batch: Uint8Array, text: string, offset: number): number {
-	let remainder = offset;
-	while (remainder < text.length && isJsonWhitespace(text.charCodeAt(remainder))) remainder++;
-	if (remainder >= text.length) return batch.length;
-	const lineStart = text.lastIndexOf("\n", remainder - 1) + 1;
-	let linesAfter = 0;
-	for (let index = text.indexOf("\n", lineStart); index !== -1; index = text.indexOf("\n", index + 1)) linesAfter++;
-	let byteLineStart = batch.length;
-	for (let seen = 0; seen < linesAfter && byteLineStart > 0; seen++) {
-		// A negative fromIndex would wrap to the end, so position 1 resolves to 0 directly.
-		byteLineStart = byteLineStart >= 2 ? batch.lastIndexOf(0x0a, byteLineStart - 2) + 1 : 0;
-	}
-	return byteLineStart + Buffer.byteLength(text.slice(lineStart, remainder));
-}
-
 /** Parse session JSONL and visit each entry without retaining prior entries. */
 export async function visitEntriesFromFileStream(
 	filePath: string,
@@ -263,14 +235,10 @@ export async function visitEntriesFromFileStream(
 	const yieldEveryBytes = Math.max(0, options.yieldEveryBytes ?? STREAM_YIELD_BYTES);
 	const yieldEveryEntries = Math.max(0, options.yieldEveryEntries ?? STREAM_YIELD_ENTRIES);
 	const maxBytes = Math.max(0, options.maxBytes ?? Number.POSITIVE_INFINITY);
-	// Buffer bytes, parse text: only newline-terminated bytes are decoded, so a
-	// multibyte UTF-8 sequence straddling a chunk boundary stays intact.
-	// Bun.JSONL.parseChunk is ~2.4x slower on typed arrays than on strings
-	// (Bun 1.4.3, 640 MiB of session JSONL), so each drained batch is decoded
-	// once. The non-fatal decoder matches the byte parser, which also replaces
-	// invalid UTF-8 with U+FFFD; a fatal decoder would drop whole journals.
-	// Only the unconsumed remainder is held (≤ one record + a chunk, plus the
-	// batch's transient decoded copy), so the file is never fully loaded.
+	// Bytes, not text: a multibyte UTF-8 sequence straddling a chunk boundary
+	// stays intact, and Bun.JSONL.parseChunk takes typed arrays directly. Only
+	// the unconsumed remainder is held (≤ one record + a chunk), so the ≥8MiB
+	// memory guard holds — the file is never fully loaded.
 	const sink = new ConcatSink();
 	const decoder = new TextDecoder();
 
@@ -285,9 +253,10 @@ export async function visitEntriesFromFileStream(
 		return setImmediate();
 	};
 
-	const hasPayload = (text: string, start: number, end: number): boolean => {
+	const hasPayload = (bytes: Uint8Array, start: number, end: number): boolean => {
 		for (let index = start; index < end; index++) {
-			if (!isJsonWhitespace(text.charCodeAt(index))) return true;
+			const byte = bytes[index];
+			if (byte !== 0x09 && byte !== 0x0a && byte !== 0x0d && byte !== 0x20) return true;
 		}
 		return false;
 	};
@@ -300,26 +269,26 @@ export async function visitEntriesFromFileStream(
 		// preceding newline, which would then be miscounted as a malformed record.
 		const lastNewline = view.lastIndexOf(0x0a);
 		if (lastNewline === -1) return;
-		const batch = view.subarray(0, lastNewline + 1);
-		const text = decoder.decode(batch);
-		// parseChunk reports absolute UTF-16 positions within `text`.
-		let offset = 0;
-		// Bound the native parse itself, not just the subsequent visitor calls. The window
-		// counts UTF-16 units of the decoded text; consumedBatchBytes alone translates the
-		// final position back to bytes.
+		let buffer: Uint8Array = view.subarray(0, lastNewline + 1);
+		let consumed = 0;
+		const advance = (count: number): void => {
+			consumed += count;
+			buffer = buffer.subarray(count);
+		};
+		// Bound the native parse itself, not just the subsequent visitor calls.
 		let window = JSONL_PARSE_WINDOW;
-		while (offset < text.length && !stopped) {
+		while (buffer.length > 0 && !stopped) {
 			if (recordsSeen >= maxRecords) {
 				stopped = true;
 				break;
 			}
-			const end = jsonlWindowEnd(text, offset, window);
-			const partial = end < text.length;
-			const span = end - offset;
-			const pause = yieldToMacrotask(span);
+			const end = jsonlWindowEnd(buffer, 0, window);
+			const partial = end < buffer.length;
+			const input = partial ? buffer.subarray(0, end) : buffer;
+			const pause = yieldToMacrotask(input.length);
 			if (pause) await pause;
-			parseWorkSinceYield += span;
-			const { values, error, read, done } = Bun.JSONL.parseChunk(text, offset, end);
+			parseWorkSinceYield += input.length;
+			const { values, error, read, done } = Bun.JSONL.parseChunk(input);
 			for (const value of values) {
 				if (recordsSeen >= maxRecords) {
 					stopped = true;
@@ -355,11 +324,11 @@ export async function visitEntriesFromFileStream(
 			if (stopped) break;
 			if (error) {
 				// Malformed record: skip past the next newline and continue.
-				const nextNewline = text.indexOf("\n", read);
+				const nextNewline = buffer.indexOf(0x0a, read);
 				if (nextNewline === -1) break; // rest of the bad line not yet received
-				if (hasPayload(text, read, nextNewline)) options.onMalformedRecord?.();
+				if (hasPayload(buffer, read, nextNewline)) options.onMalformedRecord?.();
 				recordsSeen++;
-				offset = nextNewline + 1;
+				advance(nextNewline + 1);
 				window = 1;
 				if (recordsSeen >= maxRecords) {
 					stopped = true;
@@ -367,36 +336,36 @@ export async function visitEntriesFromFileStream(
 				}
 				continue;
 			}
-			if (read <= offset) {
+			if (read === 0) {
 				if (done && partial) {
 					// An entire window of whitespace is consumed without producing a value.
-					offset = end;
+					advance(input.length);
 					window = JSONL_PARSE_WINDOW;
 					continue;
 				}
 				if (partial) {
 					// The record runs past the window, not past the buffered input.
-					window = Math.max(window, span) * 2;
+					window = Math.max(window, input.length) * 2;
 					continue;
 				}
 				// Incomplete value awaiting more bytes. Once the input has ended nothing more
 				// is coming, so it is a truncated record (parseJsonlLenient counts it too).
 				if (endOfInput) {
-					if (hasPayload(text, offset, text.length)) options.onMalformedRecord?.();
+					if (hasPayload(buffer, 0, buffer.length)) options.onMalformedRecord?.();
 					recordsSeen++;
-					offset = text.length;
+					advance(buffer.length);
 				}
 				break;
 			}
-			offset = read;
+			advance(read);
 			if (done) {
-				// The parser reached its window end; trailing content is whitespace.
-				offset = end;
+				// The parser reached the end of its input; whatever trails the last value is whitespace.
+				advance(input.length - read);
 				if (!partial) break;
 			}
-			if (partial) window = Math.min(JSONL_PARSE_WINDOW, Math.max(window, span) * 2);
+			if (partial) window = Math.min(JSONL_PARSE_WINDOW, Math.max(window, input.length) * 2);
 		}
-		sink.consume(consumedBatchBytes(batch, text, offset));
+		sink.consume(consumed);
 	};
 
 	let handle: fs.FileHandle | undefined;

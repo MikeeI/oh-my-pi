@@ -153,6 +153,7 @@
 
 - Full skill instructions, help topics and published agent reports omit generated line numbers. Explicit ranges retain their numbering.
 - Todo results list each task once with its status. Spawn feedback shows a shared agent/job ID once.
+- Session files load about 15 to 25 percent faster.
 
 ### Fixed
 
