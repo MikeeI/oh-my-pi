@@ -15,9 +15,9 @@ export const sharedHttpSession = new HttpSession((input, init) => fetch(input, i
 
 // Chrome Stable: https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json
 // Googlebot Smartphone: https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers
-const CHROME_MAJOR_VERSION = "158";
-const GOOGLEBOT_CHROME_VERSION = "158.0.8127.88";
-const CURL_VERSION = "8.23.0";
+const CHROME_MAJOR_VERSION = "159";
+const GOOGLEBOT_CHROME_VERSION = "159.0.8154.112";
+const CURL_VERSION = "8.24.0";
 
 /**
  * MOMP-READ-USER-AGENTS: identities a URL read tries in turn when the caller names none.
