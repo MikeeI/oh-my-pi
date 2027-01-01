@@ -67,8 +67,8 @@ class LeaseBridge {
 			else if (message.type === "replied") this.#drain();
 			else this.#controls = this.#controls.then(() => this.#apply(message.id, message.control));
 		});
-		this.#worker.addEventListener("close", () => this.close());
-		this.#worker.addEventListener("error", () => this.close());
+		this.#worker.addEventListener("close", () => this.#workerDied("The worker exited"));
+		this.#worker.addEventListener("error", event => this.#workerDied(event.message));
 		this.#worker.postMessage(
 			{ type: "init", replies: port2, state: this.#state, dir, tcp } satisfies LeaseWorkerInput,
 			[port2],
@@ -150,13 +150,27 @@ class LeaseBridge {
 		return this.#offline(request);
 	}
 
-	/** Close the bridge to a daemon that did not answer in time and hold back the next one; returns for how long. */
+	/**
+	 * Close a bridge whose daemon did not answer in time or whose worker died, and hold back the next one;
+	 * returns for how long.
+	 */
 	#stall(): number {
 		// A claim the daemon still grants on this connection stays this process's to take back.
 		this.close();
 		const delayMs = Math.min((stalls.get(this.endpoint)?.delayMs ?? STALL_MIN_MS / 2) * 2, STALL_MAX_MS);
 		stalls.set(this.endpoint, { retryAt: Date.now() + delayMs, delayMs });
 		return delayMs;
+	}
+
+	/**
+	 * Back off instead of letting the offline retry start the next worker at once: after an upgrade replaced the
+	 * native addon this process still holds, every new worker dies while loading, at seconds of CPU each.
+	 */
+	#workerDied(error: string): void {
+		// Closing the bridge ends its worker too.
+		if (this.#closed) return;
+		const retryInMs = this.#stall();
+		logger.warn("Session lease worker died; continuing without the daemon", { error, retryInMs });
 	}
 
 	/** Wait for the oldest unanswered request's reply; false when the daemon did not answer in time. */
@@ -273,10 +287,10 @@ function waitPast(state: Int32Array, seen: number, timeoutMs: number): boolean {
 const bridges = new Map<string, LeaseBridge>();
 const STALL_MIN_MS = 1_000;
 const STALL_MAX_MS = 60_000;
-/** Endpoints whose daemon did not answer in time, and when a bridge may talk to each again. */
+/** Endpoints whose daemon did not answer in time or whose worker died, and when a bridge may talk to each again. */
 const stalls = new Map<string, { retryAt: number; delayMs: number }>();
 
-/** Whether `endpoint`'s daemon recently left a request unanswered; until it may be asked again, claims stay offline. */
+/** Whether the last bridge to `endpoint` stalled; until the next one may start, claims stay offline. */
 function stalled(endpoint: string): boolean {
 	return Date.now() < (stalls.get(endpoint)?.retryAt ?? 0);
 }

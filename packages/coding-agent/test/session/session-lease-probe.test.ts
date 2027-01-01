@@ -346,6 +346,61 @@ await lines.return?.();`,
 		expect(await realm.step()).toBe("refused");
 	}, 30_000);
 
+	it("waits longer after each lease worker that dies on startup, then enrolls through one that starts", async () => {
+		await using daemon = await IsolatedDaemon.create();
+		using dir = TempDir.createSync("omp-lease-worker-crash-");
+		const id = Bun.randomUUIDv7();
+		// The first two workers die while loading, as each one does after an upgrade replaced the
+		// native addon this process still holds. The realm is separate because it replaces `Worker`.
+		const child = Bun.spawn(
+			[
+				process.execPath,
+				"-e",
+				`
+import { FileSessionStorage } from ${JSON.stringify(STORAGE)};
+const [id, file, cwd] = process.argv.slice(-3);
+const crash = URL.createObjectURL(new Blob(["throw new Error('stale addon')"], { type: "text/javascript" }));
+const starts = [];
+globalThis.Worker = class extends Worker {
+	constructor(url, options) {
+		starts.push(Date.now());
+		super(starts.length <= 2 ? crash : url, options);
+	}
+};
+const release = new FileSessionStorage().claimSession(id, file, { draftCwd: cwd });
+process.stdout.write("offline");
+for await (const _ of console) break;
+process.stdout.write(JSON.stringify(starts));
+release();`,
+				id,
+				dir.join("draft.jsonl"),
+				dir.path(),
+			],
+			{ env: process.env, stdin: "pipe", stdout: "pipe", stderr: "pipe" },
+		);
+		const output = child.stdout.getReader();
+		const next = async () => new TextDecoder().decode((await output.read()).value);
+		try {
+			expect(await next()).toBe("offline");
+			const peer = await daemonClient();
+			daemon.track(peer.welcome.daemon.pid);
+			const params = { profile: getSessionsDir(), ids: [id] };
+			await waitFor(
+				async () => (await peer.call<boolean[]>(SESSION_LEASES_KIND, "probe", params))[0],
+				"enrollment through the third worker",
+			);
+			child.stdin.write("\n");
+			child.stdin.flush();
+			const [first, second, third] = JSON.parse(await next()) as number[];
+			// Lower bounds only: a slow machine starts workers later, never sooner.
+			expect(second! - first!).toBeGreaterThanOrEqual(1_000);
+			expect(third! - second!).toBeGreaterThanOrEqual(2_000);
+		} finally {
+			child.kill("SIGKILL");
+			await child.exited;
+		}
+	}, 30_000);
+
 	it("keeps same-realm claims refcounted but takes no cross-process lock offline", async () => {
 		await using _daemon = await IsolatedDaemon.create(); // Deliberately never started.
 		using dir = TempDir.createSync("omp-lease-offline-");

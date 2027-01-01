@@ -1069,6 +1069,23 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Proof: the 26 legacy-compat test files pass 179/0 under Bun 1.4.4, 1.4.5, and 1.5.0, each with cold and warm transpiler caches.
 - Proof: under Bun 1.5.0 with `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`, `sdk-model-selection` plus `agent-session-retry-fallback` pass 299/0 and source-mode `-p` answers.
 
+### `MOMP-LEASE-WORKER-BACKOFF` — Backoff for dying session-lease workers
+
+- Disposition: `UPSTREAM-INTEGRIERT`.
+- Contract: when a session-lease worker dies unexpectedly, the next one starts only after the stall delay.
+- Contract: that delay starts at 1 s, doubles up to 60 s, and resets when a worker replies.
+- Contract: each such death is logged as a warning with its error and the delay.
+- Contract: a deliberately closed bridge and a lost daemon connection with a live worker reconnect without this delay.
+- Contract: the session keeps writing offline meanwhile and enrolls with the daemon once a worker starts.
+- Cause: after an in-place upgrade a running process still holds the previous native addon.
+  Every new worker loads the new `dist/cli.js`, fails the addon version check, and dies after about 2 s of CPU.
+- Owner: upstream `src/session/lease-client.ts#LeaseBridge` (`#workerDied` through the existing `#stall`).
+- Reason: upstream v19.9.2 closes the bridge without a delay, so the 500 ms offline retry starts the next worker at once.
+  Each affected idle session then burns about one CPU core until it restarts.
+- Coverage: the delay limits the cost only; a session with a stale addon enrolls again only after a restart.
+- Required action: restore the upstream file and remove this entry once upstream backs off after a worker death.
+- Proof: `waits longer after each lease worker that dies on startup, then enrolls through one that starts` in `test/session/session-lease-probe.test.ts`.
+
 ### Experiments and non-contract artifacts
 
 Changelogs, formatting-only commits, test migrations, proposals, and experiments do not justify runtime retention.

@@ -18,6 +18,7 @@
 - Routines run through all steps without `features.yieldToAsk` opening a form between them.
 - A routine named after any built-in command is now rejected in every mode, including built-ins that ACP or RPC hosts cannot run.
 - `system-prompt inspect --first-message` stays offline with a Stencil login.
+- Idle sessions no longer use a full CPU core each after an upgrade replaced the files they were started from. Restart such a session to reconnect it to the daemon.
 
 ### Removed
 
