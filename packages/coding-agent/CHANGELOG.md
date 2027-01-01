@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+### Added
+
+- Customize how Claude and local compaction summarize a session with `compaction-summary.md`, `compaction-update-summary.md`, and `anthropic-compaction-instructions.md` in `~/.omp/agent/prompts/compaction/`.
+
+### Changed
+
+- Full skill instructions, help topics and published agent reports omit generated line numbers. Explicit ranges retain their numbering.
+- Todo results list each task once with its status. Spawn feedback shows a shared agent/job ID once.
+- Session files load about 15 to 25 percent faster.
+
+### Fixed
+
+- Tool results no longer repeat the same recovery link for both a page limit and a column cut.
+- Routines run through all steps without `features.yieldToAsk` opening a form between them.
+- A routine named after any built-in command is now rejected in every mode, including built-ins that ACP or RPC hosts cannot run.
+- `system-prompt inspect --first-message` stays offline with a Stencil login.
+
+### Removed
+
+- Removed the `conversation_search` tool. Search past sessions from eval with `archive.search` for topics, `archive.grep` for exact text, and `archive.prompts` for typed prompts and slash commands.
+
 ## [19.9.2] - 2027-01-01
 
 ### Added
@@ -46,25 +67,6 @@
 - A message sent to a subagent just as it starts working is now answered instead of coming back as "Not sent".
 - omp no longer exits with an error when an RPC client disconnects while the project is being moved: it waits for the move, then closes the session ([#25258](https://github.com/can1357/oh-my-pi/pull/25258) by [@pasquale95](https://github.com/pasquale95)).
 - Tern shows screenshots from tools and eval cells at full quality instead of the smaller, recompressed copy sent to the model.
-### Added
-
-- Customize how Claude and local compaction summarize a session with `compaction-summary.md`, `compaction-update-summary.md`, and `anthropic-compaction-instructions.md` in `~/.omp/agent/prompts/compaction/`.
-
-### Changed
-
-- Full skill instructions, help topics and published agent reports omit generated line numbers. Explicit ranges retain their numbering.
-- Todo results list each task once with its status. Spawn feedback shows a shared agent/job ID once.
-- Session files load about 15 to 25 percent faster.
-
-### Fixed
-
-- Tool results no longer repeat the same recovery link for both a page limit and a column cut.
-- Routines run through all steps without `features.yieldToAsk` opening a form between them.
-- `system-prompt inspect --first-message` stays offline with a Stencil login.
-
-### Removed
-
-- Removed the `conversation_search` tool. Search past sessions from eval with `archive.search` for topics, `archive.grep` for exact text, and `archive.prompts` for typed prompts and slash commands.
 
 ## [19.9.1] - 2026-12-30
 
