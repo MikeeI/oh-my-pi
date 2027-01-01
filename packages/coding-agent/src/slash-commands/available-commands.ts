@@ -8,7 +8,7 @@ import { getSkillSlashCommandName, type Skill } from "../extensibility/skills";
 import { type FileSlashCommand, loadSlashCommands } from "../extensibility/slash-commands";
 import { acpReservedNames, isAcpBuiltinShadowedName } from "./acp-builtins";
 import { compactInputHint } from "./builtin-lifecycle";
-import { BUILTIN_SLASH_COMMANDS_INTERNAL } from "./builtin-registry";
+import { BUILTIN_SLASH_COMMAND_RESERVED_NAMES, BUILTIN_SLASH_COMMANDS_INTERNAL } from "./builtin-registry";
 import type { SlashCommandHostFeature } from "./types";
 
 export type AvailableSlashCommandSource =
@@ -130,11 +130,9 @@ export async function buildAvailableSlashCommands(
 		});
 	}
 	const routines = await loadRoutineCommands(session.sessionManager.getCwd());
-	const reservedNames = new Set<string>();
-	for (const command of commands) {
-		reservedNames.add(command.name);
-		for (const alias of command.aliases ?? []) reservedNames.add(alias);
-	}
+	// Every builtin name, not only the listed ones: dispatch hands an unlisted builtin's name to another
+	// command, but never to a routine.
+	const reservedNames = new Set([...BUILTIN_SLASH_COMMAND_RESERVED_NAMES, ...commands.map(command => command.name)]);
 	validateRoutineCommandNames(routines, reservedNames);
 	session.setCommandCatalog(fileCommands, routines);
 	for (const routine of routines) {

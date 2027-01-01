@@ -137,6 +137,20 @@ describe("buildAvailableSlashCommands", () => {
 		expect(committed).toEqual([{ commands: fileCommands, routines: [review] }]);
 	});
 
+	test("rejects a routine named after a builtin the host cannot run, because dispatch still resolves the builtin", async () => {
+		const withoutLoops = {
+			setPlanMode: true,
+			reviewPlan: false,
+			runLoopCommand: false,
+			runGoalCommand: false,
+			startGuidedGoal: false,
+			runTanCommand: false,
+		};
+		await expect(build({}, [], [{ ...review, name: "loop" }], withoutLoops)).rejects.toThrow(
+			"Routine /loop conflicts with existing slash command /loop",
+		);
+	});
+
 	test("does not advertise custom or file commands shadowed by a builtin alias", async () => {
 		// ACP resolves builtin aliases before custom/file commands run, so advertising them would mislead.
 		const { byName } = await build({ customCommands: [custom("plugin", "My plugin helper")] }, [

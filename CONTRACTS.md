@@ -601,6 +601,10 @@ It also rejects `AGENTS.md` index rows whose IDs or dispositions differ from thi
 - Coverage: upstream v19.4.8 `src/modes/rpc/rpc-prompt-results.ts#RpcPromptResults` re-checks settlement after local completion and failure.
 - Required action: keep that upstream owner byte-identical; the routine predicate input is the only retained settle delta.
 - Proof: held-routine completion and failure ordering in `test/rpc-prompt-result.test.ts`.
+- Coverage: upstream v19.9.2 leaves the name of a builtin the host cannot run to extension, custom, MCP, file, and template commands (`hasSlashCommand`), which does not include routines.
+- Required action: validate routine names in `src/slash-commands/available-commands.ts` against every builtin name, so no transport advertises a routine that dispatch would refuse.
+- Proof: the unavailable-builtin case in `test/available-commands.test.ts`.
+- Coverage: upstream v19.9.2 may compact a cold context before a background wake's turn; a routine started meanwhile waits for that wake through upstream `#waitOutAgentStartedRuns`.
 - Contract: routines never weaken file-command or prompt-template precedence.
 - Owner: `src/capability/routine.ts` owns the capability contract.
 - Owner: `src/discovery/routines.ts` owns discovery.
